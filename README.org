@@ -18,7 +18,7 @@
 
 /for Scheme, Racket, Emacs Lisp and Common Lisp/
 
-[[https://github.com/jjba23/sift/actions/workflows/ci.yml][https://github.com/jjba23/sift/actions/workflows/ci.yml/badge.svg]] [[./badges/license-mit.svg]] [[./badges/release-1.40.4.svg]] [[./badges/guile-3.0+.svg]] [[./badges/guix-channel.svg]] [[./badges/nix-flake.svg]]
+[[https://github.com/jjba23/sift/actions/workflows/ci.yml][https://github.com/jjba23/sift/actions/workflows/ci.yml/badge.svg]] [[./badges/license-mit.svg]] [[./badges/release-1.40.5.svg]] [[./badges/guile-3.0+.svg]] [[./badges/guix-channel.svg]] [[./badges/nix-flake.svg]]
 [[./badges/lsp-server.svg]] [[./badges/rules-95.svg]]
 
 - 📖 *API reference:* [[https://jointhefreeworld.org/api-docs/sift/index.html][Sift API reference]]
@@ -270,7 +270,7 @@ can be asked what it sees:
 
 #+begin_src shell
 $ sift doctor
-sift 1.40.4
+sift 1.40.5
   guile       3.0.11
   library     /home/joe/Hacking/sift/src
   rules       95
@@ -889,7 +889,7 @@ name: sift
 on: [push, pull_request]
 jobs:
   sift:
-    uses: jjba23/sift/.github/workflows/sift.yml@v1.40.4
+    uses: jjba23/sift/.github/workflows/sift.yml@v1.40.5
 #+end_src
 
 It annotates the diff with what it found and uploads the SARIF document to code
@@ -901,7 +901,7 @@ that wants a store path.  The same repository publishes a composite action, for
 a job that wants sift as one step among its own:
 
 #+begin_src yaml
-- uses: jjba23/sift@v1.40.4
+- uses: jjba23/sift@v1.40.5
   with:
     paths: src/ tests/
     severity: warning
@@ -951,7 +951,7 @@ it needs:
 #+begin_src yaml
 repos:
   - repo: https://github.com/jjba23/sift
-    rev: v1.40.4
+    rev: v1.40.5
     hooks: [{id: sift-format}, {id: sift-lint}]
 #+end_src
 
