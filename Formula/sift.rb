@@ -24,8 +24,8 @@
 class Sift < Formula
   desc "Dialect-aware formatter, linter and language server for Lisp"
   homepage "https://github.com/jjba23/sift"
-  url "https://github.com/jjba23/sift/archive/refs/tags/v1.40.5.tar.gz"
-  sha256 "2d6b277dadaa400d8e435f40a6ab43b92d55fe848fedb70ee159951245016a21"
+  url "https://github.com/jjba23/sift/archive/refs/tags/v1.40.8.tar.gz"
+  sha256 "23c6090ef4ff2683e864acd0f6eaab498674a57c7683df1531474e27fffe9ddb"
   license "MIT"
 
   depends_on "guile"
