@@ -270,7 +270,7 @@ can be asked what it sees:
 
 #+begin_src shell
 $ sift doctor
-sift 1.40.7
+sift 1.40.8
   guile       3.0.11
   library     /home/joe/Hacking/sift/src
   rules       95
@@ -901,7 +901,7 @@ that wants a store path.  The same repository publishes a composite action, for
 a job that wants sift as one step among its own:
 
 #+begin_src yaml
-- uses: jjba23/sift@v1.40.7
+- uses: jjba23/sift@v1.40.8
   with:
     paths: src/ tests/
     severity: warning
