@@ -36,9 +36,9 @@ bracket is a vector in one of them and a clause in the next, sift does not
 average the two, and a Racket module is read from the ~#lang~ line that opens
 it rather than from the extension of the file it is in.
 
-[[file:assets/sift-demo.gif]]
-
 [[file:assets/sift-lint-format.gif]]
+
+[[file:assets/sift-web.png]]
 
 Install it with ~guix install sift~, ~nix run~, Homebrew ([[#install-homebrew][a tap in this
 repository]]), or [[#quick-start][clone the repository]] and run ~./bin/sift

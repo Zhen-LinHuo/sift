@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+# Copyright © Josep Bigorra <jjbigorra@gmail.com>
+
+#+title: the README's images
+#+subtitle: how they are made, and how to make them again
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:2 num:nil
+
+*sift-lint-format.gif
+
+The demo GIF is recorded, not drawn.  =make-demo.scm= starts a private X
+server, plays two scenes on it, samples the screen while they run, and hands
+the frames to ffmpeg with a palette of their own: nothing in the GIF is typed
+by hand, so it shows what the checkout does today.
+
+The first scene is the command line -- =sift lint=, then =sift fix --write=,
+then the formatter's own diff and a re-lint that is quiet -- in ~kgx~, GNOME
+Console, which draws without a GPU.  The second is the same file in Emacs with
+~sift-mode~ and its Flymake backend, the diagnostic at point read out in the
+echo area, then =M-x sift-fix-buffer= and =M-x sift-format-buffer=.
+
+** What it needs
+
+Xvfb, ImageMagick's =import=, =ffmpeg=, =gifsicle=, ~kgx~ and Emacs.  The
+recorder names the one that is missing rather than recording half a demo.
+
+** Regenerating it
+
+#+begin_src shell
+assets/demo/make-demo.scm             # writes assets/sift-lint-format.gif
+assets/demo/make-demo.scm /tmp/x.gif  # or wherever
+#+end_src
+
+A run is about a minute, most of it compiling =src/= for the recording (a
+checkout's sources are newer than any installed compiled copy, and the
+interpreter says so on stderr once per module; an installed sift says nothing,
+and the recording is of what a user installs), and the two scenes themselves.
+
+** The files
+
+| file                 | what it is                                                |
+|----------------------+-----------------------------------------------------------|
+| =make-demo.scm=        | the recorder: X server, sampling, ffmpeg                  |
+| =scene-terminal.sh=    | the command-line half, typed a character at a time        |
+| =scene-emacs.el=       | the editor half                                           |
+| =report.scm=           | the file both halves open, and then repair                |
+
+=report.scm= is copied fresh before each scene, so both halves start from the
+same text.  It is meant to raise findings -- a tab, brackets written the other
+way, a negated =when=, a misindented call -- and the scenes are worth watching
+because =sift fix= and =sift format= clear them: correcting the file in this
+directory would empty the demo, so it stays as it is.
+
+*sift-web.png
+
+A screenshot of the browser editor at =web/dist= served locally, in the dark
+theme, at twice the pixel density, with =hosts.scm= -- the other file in this
+directory, which is also meant to raise findings -- pasted into the buffer.
+The page is live at [[https://jointhefreeworld.org/sift/]][jointhefreeworld.org/sift], so a
+reader can check that the picture and the page agree.
