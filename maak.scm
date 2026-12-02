@@ -978,7 +978,11 @@ over general advice, and the narrowest rule here wins over the broadest.
     ("README.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("README.org" . "jjba23/sift@v([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("README.org" . "release-([0-9]+\\.[0-9]+\\.[0-9]+)\\.svg")
-    ("doc/editors.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")))
+    ("doc/editors.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ;; The rule catalogue is generated from the same records, and names the
+    ;; version in the sentence that counts the rules; `maak docs' rewrites it
+    ;; whole, which a release cannot wait for.
+    ("doc/rules.org" . "rules in sift ([0-9]+\\.[0-9]+\\.[0-9]+)")))
 
 ;; The file the release notes are kept in, the level its release headings are
 ;; written at, and the heading its notes sit under.  #f when the repository
