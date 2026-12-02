@@ -5,12 +5,19 @@
 
 ;;; Commentary:
 ;;
-;; Run by make-demo.scm on a fresh copy of assets/demo/report.scm: the file,
-;; dark, with Flymake asking sift through `sift-mode', the diagnostic under
-;; point read out in the echo area, and then the two buffer commands a user
-;; reaches for.  Each step is held for as long as it takes to read, since a
-;; recording has no keystrokes to show, and the last one leaves a sentinel the
-;; recorder waits for before it stops sampling.
+;; Run by make-demo.scm on a fresh copy of assets/demo/report.scm.  Two acts, the
+;; two ways Emacs talks to sift:
+;;
+;;   `sift-mode' alone: Flymake asks the executable, the diagnostic under point is
+;;   read out in the echo area, and the two buffer commands a reader reaches for
+;;   -- `sift-fix-buffer' and `sift-format-buffer' -- put the fixes in.
+;;
+;;   with Eglot: the language server answers instead -- a hover, the inlay hints
+;;   that name a call's arguments, a jump to the definition, and a code action,
+;;   which is sift's own fix arriving as an edit the editor applies.
+;;
+;; Each step is held for as long as it takes to read, since a recording has no
+;; keystrokes to show, and the last one leaves a sentinel the recorder waits for.
 
 ;;; Code:
 
@@ -28,6 +35,19 @@
 (setq-default line-spacing 2)
 (set-face-attribute 'default nil :family "DejaVu Sans Mono" :height 165)
 (load-theme 'modus-vivendi t)
+
+;; A server's edit arriving without a question is what a recording needs, and it
+;; is what a reader who has read the action's name has already agreed to.  Emacs
+;; 32 renames the setting, and setting the old name there is an alias warning
+;; over the middle of the frame.
+(if (boundp 'refactor-confirmation)
+    (setq refactor-confirmation nil)
+  (setq eglot-confirm-server-edits nil))
+(setq eglot-sync-connect 1
+      eglot-connect-timeout 30)
+
+;; Nothing may open a window of its own over the buffer while this runs.
+(setq warning-minimum-level :error)
 
 (defvar sift-demo-root (getenv "SIFT_DEMO_ROOT"))
 (defvar sift-demo-work (getenv "SIFT_DEMO_WORK"))
@@ -49,6 +69,8 @@
 (sift-mode 1)
 (sift-flymake-mode 1)
 
+;;; The frame
+
 (defun sift-demo-fit-frame ()
   "Size the frame to the part of the screen the recording keeps.
 
@@ -61,34 +83,116 @@ whatever font the frame had when the request was read."
     (set-frame-position (selected-frame) 0 sift-demo-top)
     (set-frame-size (selected-frame) columns rows)))
 
-(defun sift-demo-show-diagnostic ()
-  "Put point on the first finding and read it out in the echo area.
+;;; Moving about
 
-The buffer's underlines say where sift found something; the echo area is the
-part of Emacs that says what."
+(defun sift-demo-goto (needle &optional skip inside)
+  "Put point on the SKIPth occurrence of NEEDLE, INSIDE characters into it.
+
+`inside' is what a question about a symbol needs: a server is asked about a
+position, and a position before the name is a position before the name."
+  (goto-char (point-min))
+  (let ((found (point)))
+    (dotimes (_ (1+ (or skip 0)))
+      (setq found (search-forward needle nil t)))
+    (when found
+      (goto-char (+ (- found (length needle)) (or inside 0)))
+      (recenter)))
+  (sit-for 0.3))
+
+(defun sift-demo-log (format-string &rest arguments)
+  "Write one line about what the scene is doing, for whoever is watching it run."
+  (with-temp-buffer
+    (insert (apply #'format format-string arguments) "\n")
+    (append-to-file (point-min) (point-max)
+                    (expand-file-name "scene.log" sift-demo-work))))
+
+(defun sift-demo-announce (text)
+  "Say what is about to happen, in the echo area where a keystroke would show."
+  (message "%s" text)
+  (sit-for 1.4))
+
+(defun sift-demo-press-after (seconds keys)
+  "Type KEYS once SECONDS have passed, which is how a prompt gets answered."
+  (run-with-timer seconds nil
+    (lambda () (when (active-minibuffer-window)
+            (execute-kbd-macro (kbd keys))))))
+
+;;; The two acts
+
+(defun sift-demo-flymake ()
+  "Act one: Flymake's findings, and the two buffer commands."
+  (sift-demo-log "act one")
+  (sit-for 2.0)                         ; the backend answers asynchronously
   (let ((diagnostic (car (flymake-diagnostics))))
     (if (not diagnostic)
         (message "sift: no findings")
       (goto-char (flymake-diagnostic-beg diagnostic))
-      (message "%s" (flymake-diagnostic-text diagnostic)))))
+      (message "%s" (flymake-diagnostic-text diagnostic))))
+  (sit-for 2.6)
+  (sift-demo-announce "M-x sift-fix-buffer")
+  (sift-fix-buffer)
+  (sit-for 2.2)
+  (sift-demo-announce "M-x sift-format-buffer")
+  (sift-format-buffer)
+  (sit-for 2.0))
+
+(defun sift-demo-eglot ()
+  "Act two: the language server -- hover, inlay hints, a jump, a code action."
+  (sift-demo-log "act two")
+  (sift-demo-goto "(cond [")
+  (sift-demo-announce "M-x eglot")
+  (sift-eglot-setup)
+  ;; `eglot-ensure' connects on the next *command*, and a recording types none:
+  ;; running the hook it left behind is the keystroke a reader would have made.
+  (eglot-ensure)
+  (run-hooks 'post-command-hook)
+  (sit-for 2.6)
+  (sift-demo-log "eglot: managed=%s server=%s" (eglot-managed-p)
+                 (and (eglot-current-server) t))
+  ;; a hover: what the symbol at point is, answered by the server
+  (sift-demo-goto "(classify host)" nil 2)
+  (sit-for 2.8)
+  (sift-demo-log "eldoc: %s" (current-message))
+  ;; inlay hints: the name of each argument, from its definition
+  (sift-demo-announce "M-x eglot-inlay-hints-mode")
+  (eglot-inlay-hints-mode 1)
+  (sit-for 3.2)
+  (sift-demo-log "inlay hints on=%s overlays=%s" eglot-inlay-hints-mode
+                 (length (seq-filter (lambda (o) (overlay-get o 'eglot--inlay-hint))
+                                     (overlays-in (point-min) (point-max)))))
+  ;; where the procedure comes from
+  (sift-demo-announce "M-. — go to the definition")
+  (condition-case error
+      (xref-find-definitions "classify")
+    (error (sift-demo-log "xref: %s" error)))
+  (sit-for 3.0)
+  (sift-demo-log "after xref: line=%s text=%s" (line-number-at-pos)
+                 (string-trim (thing-at-point 'line t)))
+  ;; and an edit the server offers: sift's refactorings, as code actions
+  (sift-demo-goto "(host-ports host)" nil 2)
+  (sift-demo-announce "M-x sift-code-actions")
+  (sift-demo-press-after 1.8 "RET")
+  (condition-case error
+      (sift-code-actions)
+    (error (sift-demo-log "code action: %s" error)))
+  (sit-for 3.0)
+  (sift-demo-log "after code action: line=%s text=%s" (line-number-at-pos)
+                 (string-trim (thing-at-point 'line t)))
+  (message "sift: %s" (string-trim (thing-at-point 'line t)))
+  (sit-for 2.2))
 
 (defun sift-demo-run ()
-  "Walk through the scene, holding each step long enough to be read."
+  "Walk through both acts, then leave the sentinel the recorder waits for."
   (sit-for 0.6)
   (sift-demo-fit-frame)
-  (sit-for 2.0)                         ; the backend answers asynchronously
-  (sift-demo-show-diagnostic)
+  (sift-demo-log "start: %s" (current-time))
+  (condition-case error
+      (progn
+        (sift-demo-flymake)
+        (sift-demo-eglot))
+    (error (message "sift-demo: %s" error)
+      (sift-demo-log "error: %s" error)))
   (sit-for 2.0)
-  (message "M-x sift-fix-buffer")
-  (sit-for 1.2)
-  (sift-fix-buffer)
-  (sit-for 1.6)
-  (message "M-x sift-format-buffer")
-  (sit-for 1.2)
-  (sift-format-buffer)
-  (sit-for 1.6)
-  (message "sift-mode · Flymake · 0 findings")
-  (sit-for 1.6)
   (write-region "" nil (expand-file-name ".scene-done" sift-demo-work))
   (kill-emacs 0))
 
