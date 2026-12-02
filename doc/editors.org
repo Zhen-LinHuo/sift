@@ -115,7 +115,7 @@ perform.  Eglot displays those lines in its own events buffer
 a server that is not running:
 
 #+begin_example
-sift 1.40.5: serving /home/you/src/project
+sift 1.40.7: serving /home/you/src/project
 sift: watching the project's Lisp files and its configuration
 sift: opened core.scm as scheme
 sift: 2 findings in core.scm
@@ -556,7 +556,7 @@ value:
 
 #+begin_src shell
 $ sift doctor
-sift 1.40.5
+sift 1.40.7
   guile       3.0.11
   library     /home/joe/Hacking/sift/src
   rules       95

@@ -18,7 +18,7 @@
 
 /for Scheme, Racket, Emacs Lisp and Common Lisp/
 
-[[https://github.com/jjba23/sift/actions/workflows/ci.yml][https://github.com/jjba23/sift/actions/workflows/ci.yml/badge.svg]] [[./badges/license-mit.svg]] [[./badges/release-1.40.5.svg]] [[./badges/guile-3.0+.svg]] [[./badges/guix-channel.svg]] [[./badges/nix-flake.svg]]
+[[https://github.com/jjba23/sift/actions/workflows/ci.yml][https://github.com/jjba23/sift/actions/workflows/ci.yml/badge.svg]] [[./badges/license-mit.svg]] [[./badges/release-1.40.7.svg]] [[./badges/guile-3.0+.svg]] [[./badges/guix-channel.svg]] [[./badges/nix-flake.svg]]
 [[./badges/lsp-server.svg]] [[./badges/rules-95.svg]]
 
 - 📖 *API reference:* [[https://jointhefreeworld.org/api-docs/sift/index.html][Sift API reference]]
@@ -270,7 +270,7 @@ can be asked what it sees:
 
 #+begin_src shell
 $ sift doctor
-sift 1.40.5
+sift 1.40.7
   guile       3.0.11
   library     /home/joe/Hacking/sift/src
   rules       95
@@ -901,7 +901,7 @@ that wants a store path.  The same repository publishes a composite action, for
 a job that wants sift as one step among its own:
 
 #+begin_src yaml
-- uses: jjba23/sift@v1.40.5
+- uses: jjba23/sift@v1.40.7
   with:
     paths: src/ tests/
     severity: warning
