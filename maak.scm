@@ -977,7 +977,6 @@ over general advice, and the narrowest rule here wins over the broadest.
     (".pre-commit-hooks.yaml" . "rev: v([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("README.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("README.org" . "jjba23/sift@v([0-9]+\\.[0-9]+\\.[0-9]+)")
-    ("README.org" . "release-([0-9]+\\.[0-9]+\\.[0-9]+)\\.svg")
     ("doc/editors.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")
     ;; The rule catalogue is generated from the same records, and names the
     ;; version in the sentence that counts the rules; `maak docs' rewrites it
