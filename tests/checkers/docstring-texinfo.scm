@@ -34,6 +34,21 @@
        #:source "(define (f x y)\n  \"Return @var{x} plus @var{y}.\"\n  x)\n"
        #:checker 'docstring-texinfo #:expect '()))
 
+    (test "says nothing about the `#:key' marker in a `define*' parameter list"
+      (assert-warnings
+       #:source "(define* (f a #:key (b 1))\n  \"Return @var{a}, with @var{b} when given.\"\n  a)\n"
+       #:checker 'docstring-texinfo #:expect '()))
+
+    (test "says nothing about the `#:optional' and `#:rest' markers"
+      (assert-warnings
+       #:source "(define* (f a #:optional b #:rest rest)\n  \"Return @var{a}, @var{b} and @var{rest}.\"\n  a)\n"
+       #:checker 'docstring-texinfo #:expect '()))
+
+    (test "reports a keyword parameter the docstring does not document"
+      (assert-warnings
+       #:source "(define* (f a #:key b)\n  \"Return @var{a}.\"\n  a)\n"
+       #:checker 'docstring-texinfo #:expect '((2 3))))
+
     (test "says nothing about a procedure with no parameters"
       (assert-warnings #:source "(define (f)\n  \"Return a thing.\"\n  1)\n"
                        #:checker 'docstring-texinfo #:expect '()))

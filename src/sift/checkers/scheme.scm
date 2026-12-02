@@ -459,7 +459,9 @@ first expression, where it silently gets the wrong scope."
     (if formals
       (append-map (lambda (element)
                     (let ((name (and (node-atom? element) (node-value element))))
-                      (if (and name (not (string-find name ".")))
+                      (if (and name
+                            (not (formal-marker? element))
+                            (not (string-find name ".")))
                         (list name)
                         '())))
                   (if (pair? (node-elements formals))
