@@ -377,6 +377,45 @@ spacing between them."
                 (vector->list (json-read (slurp out-file)))
                 '())))))))
 
+(define (brackets-in dialect text offset)
+  "Return the bracket offsets `web/highlight.js' pairs around the caret at OFFSET.
+
+The same harness as `tokens-in', asking one question instead of many: what the
+page underlines is the module's answer, so a test asks the module the page loads
+rather than a second pairing written in Scheme -- a bracket matcher that agrees
+with itself and not with the page is the kind of test that passes while the
+reader sees nothing."
+  (with-temp-directory
+   (lambda (directory)
+     (let* ((sample (string-append directory "/sample.txt"))
+            (harness (string-append directory "/brackets.mjs"))
+            (out-file (string-append directory "/brackets.json"))
+            (err-file (string-append directory "/brackets.err")))
+       (spit sample text)
+       (spit harness
+             (format #f
+                     (string-append
+                      "import { matchingBrackets } from ~s;\n"
+                      "import { readFileSync } from \"node:fs\";\n"
+                      "const [dialect, offset, path] = process.argv.slice(2);\n"
+                      "process.stdout.write(JSON.stringify(\n"
+                      "  matchingBrackets(readFileSync(path, \"utf8\"), Number(offset), dialect)));\n")
+                     (string-append "file://" (web-file "highlight.js"))))
+       (let* ((command (format #f "~a ~a ~a ~a ~a > ~a 2> ~a; echo $?"
+                               (node-program) harness dialect offset sample
+                               out-file err-file))
+              (status (call-with-input-string
+                        (let ((port (open-input-pipe command)))
+                          (let ((answer (read-line port)))
+                            (close-pipe port)
+                            (or answer "1")))
+                        read)))
+         (assert-equal #:expect 0 #:got status
+           #:name "the highlighter answers about a bracket under node")
+         (if (zero? status)
+           (vector->list (json-read (slurp out-file)))
+           '()))))))
+
 (define (token-kinds tokens)
   "Return the kinds of @var{tokens}, once each, sorted."
   (sort (delete-duplicates (filter-map car tokens) string=?) string<?))
@@ -980,6 +1019,36 @@ exactly the bug that would reach a tab and no test."
           (assert-equal #:expect "#;(a b)"
             #:got (cdr (car tokens))
             #:name "the comment covers exactly what `#;' comments out"))))
+
+    (test "the bracket at the caret is paired with the one that closes it"
+      ;; The page underlines a bracket and its partner, and the pair it underlines
+      ;; is this answer: two offsets when the bracket has a partner, one when it
+      ;; has none, none when the caret is not next to a bracket at all.
+      (if (not (node-program))
+        (assert-true #t #:name "node is not installed; skipped")
+        (for-each
+         (lambda (case)
+           (let* ((dialect (car case))
+                  (text (cadr case))
+                  (offset (caddr case))
+                  (expected (cadddr case)))
+             (assert-equal #:expect expected #:got (brackets-in dialect text offset)
+               #:name (format #f "~a at offset ~a of ~s" dialect offset text))))
+         (list
+          ;; the bracket the caret is in front of
+          (list "scheme" "(a [b] c)" 3 '(3 5))
+          ;; and the one it has just left: a caret past a `)' still asks about it
+          (list "scheme" "(a)" 3 '(2 0))
+          ;; a bracket with no partner says so, and says which one it is
+          (list "scheme" "(a" 0 '(0))
+          ;; a two-character bracket is asked about from its `#'
+          (list "racket" "#lang racket\n#(1 2)" 13 '(14 18))
+          ;; what the tokenizer calls text is not a bracket: a string, a comment,
+          ;; a `#;' datum and a character literal hold one of each
+          (list "scheme" "(list \"(\" 1)" 7 '())
+          (list "scheme" ";; (\n(a)" 3 '())
+          (list "scheme" "#;(a b) (c)" 1 '())
+          (list "elisp" "(defun f () ?()" 13 '())))))
 
     (test "every example shows every kind of token the page colours"
       ;; The examples are the demonstration of the dialect *and* of the

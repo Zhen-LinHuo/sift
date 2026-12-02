@@ -35,14 +35,16 @@
 // missing is a page; a page whose colour is missing and which therefore does
 // nothing at all is the bug this arrangement exists to prevent.
 
-let tokenize = null;
+let render = null;
+let matchingBrackets = null;
 
 const highlighterUrl = new URL("highlight.js" + new URL(import.meta.url).search,
                                import.meta.url).href;
 
 import(highlighterUrl)
   .then((module) => {
-    tokenize = module.tokenize;
+    render = module.highlight;
+    matchingBrackets = module.matchingBrackets;
     drawHighlight();
   })
   .catch((error) => {
@@ -52,18 +54,15 @@ import(highlighterUrl)
   });
 
 /** The buffer as HTML: tokens when the highlighter is here, text when it is not. */
-function coloured(text, dialectName = dialect.value) {
-  if (!tokenize) return escapeHtml(text);
+function coloured(text, dialectName = dialect.value, marks = {}) {
+  if (!render) return escapeHtml(text);
   try {
-    return tokenize(text, dialectName)
-      .map((token) => (token.kind
-        ? `<span class="t-${token.kind}">${escapeHtml(token.text)}</span>`
-        : escapeHtml(token.text)))
-      .join("");
+    return render(text, dialectName, marks);
   } catch (error) {
     // A tokenizer that throws is a tokenizer to stop using, not a page to lose.
     console.warn("sift: the highlighter failed; the buffer is uncoloured", error);
-    tokenize = null;
+    render = null;
+    matchingBrackets = null;
     return escapeHtml(text);
   }
 }
@@ -119,17 +118,30 @@ let completionItems = [];
 let completionIndex = 0;
 let completionPrefix = "";
 
+let describedAt = null;
+let describedText = null;
+
 /** Show what the symbol at the caret is, or the signature of the call around it. */
 function describeCaret() {
   if (!sift || source.selectionStart !== source.selectionEnd) return;
   const offset = caret();
+  // A key that moved nothing -- an arrow at the end of a line, a modifier on its
+  // own -- is a question that has already been answered, and the answer costs a
+  // round trip into the wasm over the whole buffer.
+  if (offset === describedAt && source.value === describedText) return;
+  describedAt = offset;
+  describedText = source.value;
   let text = "";
   try {
     const hover = ask({ op: "hover", source: source.value, dialect: dialect.value, offset });
     if (hover.ok && hover.result.hover) {
       const contents = hover.result.hover.contents;
       text = typeof contents === "string" ? contents : contents && contents.value ? contents.value : "";
-      text = text.split("\n").filter((line) => !line.startsWith("```")).join(" ");
+      // The hover is written as markdown, and a bar is not a renderer: the code
+      // fences, the emphasis and the backticks around a name are syntax the
+      // reader would have to read past.
+      text = text.split("\n").filter((line) => !line.startsWith("```")).join(" ")
+        .replace(/\*\*/g, "").replace(/`/g, "");
     } else {
       const signature = ask({ op: "signature", source: source.value, dialect: dialect.value, offset });
       if (signature.ok && signature.result.signature) {
@@ -141,8 +153,10 @@ function describeCaret() {
   } catch (error) {
     text = "";
   }
+  // Shown always, emptied when there is nothing to say: hiding the bar is the
+  // editor changing height under the reader's eyes.
   contextBar.textContent = text;
-  contextBar.hidden = text === "";
+  contextBar.title = text;
 }
 
 function describeCaretSoon() {
@@ -322,6 +336,7 @@ async function showOutline() {
 
 const source = document.getElementById("source");
 const highlight = document.getElementById("highlight");
+const highlightCode = document.getElementById("highlight-code");
 const lines = document.getElementById("lines");
 const findings = document.getElementById("finding-list");
 const ruleList = document.getElementById("rule-list");
@@ -355,20 +370,64 @@ const request = (op, extra) => ({
  * four dialects and nothing else -- it does not decide what a form means, and it
  * has no opinion about indentation, because sift has an opinion about that and
  * it is in the wasm.  Here is the whole of the arrangement: the same text goes
- * into a `<pre>' under the textarea, and the two scroll together. */
+ * into a `<pre>' under the textarea, and the layer is *moved* by the buffer's
+ * scroll offset rather than scrolled on its own.
+ *
+ * Two boxes that scroll on their own are two boxes that drift.  A buffer that
+ * ends in a newline is one line taller in a textarea than the same text is in a
+ * `pre' -- an HTML parser drops the last empty line -- so the two scroll ranges
+ * ended a line apart, and at the bottom of a file the colour sat a row above the
+ * text it belongs to.  A layer that is never scrolled has nothing to clamp. */
+
+const noMarks = {matched: [], unmatched: undefined};
+
+/** What the caret is asking about: a bracket pair, a bracket with no partner, or
+ * nothing.  Asked of the tokenizer, so a bracket in a string or a comment is
+ * text and not a bracket. */
+function bracketMarks() {
+  if (!matchingBrackets || source.selectionStart !== source.selectionEnd) return noMarks;
+  const found = matchingBrackets(source.value, source.selectionStart, dialect.value);
+  if (found.length === 2) return {matched: found};
+  if (found.length === 1) return {unmatched: found[0]};
+  return noMarks;
+}
+
+let drawnHighlight = null;
 
 function drawHighlight() {
-  highlight.innerHTML = coloured(source.value);
-  highlight.scrollTop = source.scrollTop;
-  highlight.scrollLeft = source.scrollLeft;
+  const marks = bracketMarks();
+  const key = JSON.stringify([source.value, dialect.value, marks]);
+  if (key === drawnHighlight) return;
+  drawnHighlight = key;
+  highlightCode.innerHTML = coloured(source.value, dialect.value, marks);
+  syncOverlay();
 }
+
+/** Move the colour layer to where the buffer is scrolled to. */
+function syncOverlay() {
+  highlightCode.style.transform =
+    `translate(${-source.scrollLeft}px, ${-source.scrollTop}px)`;
+}
+
+let drawnLines = null;
 
 function drawLines() {
   const total = source.value.split("\n").length;
-  const flagged = new Set(currentFindings.map((finding) => finding.line));
+  const flagged = [...new Set(currentFindings.map((finding) => finding.line))]
+    .sort((a, b) => a - b);
+  // The gutter is one element per line, and rebuilding it on every keystroke is a
+  // page that flickers while a reader types: the answer only changes when the
+  // buffer grows a line or a finding moves.
+  const key = `${total} ${flagged.join(",")}`;
+  if (key === drawnLines) {
+    lines.scrollTop = source.scrollTop;
+    return;
+  }
+  drawnLines = key;
+  const flaggedLines = new Set(flagged);
   let out = "";
   for (let n = 1; n <= total; n += 1) {
-    out += `<div class="line${flagged.has(n) ? " flagged" : ""}">${n}</div>`;
+    out += `<div class="line${flaggedLines.has(n) ? " flagged" : ""}">${n}</div>`;
   }
   lines.innerHTML = out;
   lines.scrollTop = source.scrollTop;
@@ -378,9 +437,20 @@ function drawLines() {
 
 const RANK = { error: 0, warning: 1, info: 2 };
 
+let drawnFindings = null;
+
 function showFindings(list) {
   currentFindings = list;
   count.textContent = list.length === 0 ? "clean" : String(list.length);
+  // The panel is a list of elements, and a lint that answers what the last one
+  // answered is a page that redraws itself for nothing every 300 ms while a
+  // reader types: same findings, same panel.
+  const key = JSON.stringify(list);
+  if (key === drawnFindings) {
+    drawLines();
+    return;
+  }
+  drawnFindings = key;
   findings.innerHTML = list
     .slice()
     .sort((a, b) => a.line - b.line || a.column - b.column || RANK[a.severity] - RANK[b.severity])
@@ -438,6 +508,7 @@ function lint(note = "") {
   try {
     const started = performance.now();
     const result = askOrThrow(request("lint"));
+    lintedText = source.value;
     showFindings(result.warnings);
     const counts = countsSentence(result.counts, started);
     status.textContent = note ? `${note} — ${counts}` : counts;
@@ -449,9 +520,17 @@ function lint(note = "") {
 }
 
 let timer = 0;
+let lintedText = null;
+
+/** Lint once the reader stops typing, unless the text has not changed since the
+ * last answer -- a format or a fix in between makes the debounced run a second
+ * lint of a buffer that already has one. */
 function lintSoon() {
   clearTimeout(timer);
-  timer = setTimeout(lint, 300);
+  timer = setTimeout(() => {
+    if (source.value === lintedText) return;
+    lint();
+  }, 300);
 }
 
 function replaceBuffer(text) {
@@ -577,7 +656,7 @@ function loadExample() {
     source.setSelectionRange(0, 0);
     source.scrollTop = 0;
     hideCompletions();
-    contextBar.hidden = true;
+    contextBar.textContent = "";
     drawHighlight();
     drawLines();
     lint();
@@ -670,8 +749,7 @@ source.addEventListener("input", () => {
   lintSoon();
 });
 source.addEventListener("scroll", () => {
-  highlight.scrollTop = source.scrollTop;
-  highlight.scrollLeft = source.scrollLeft;
+  syncOverlay();
   lines.scrollTop = source.scrollTop;
 });
 source.addEventListener("keydown", (event) => {
@@ -763,12 +841,17 @@ completions.addEventListener("mousedown", (event) => {
 });
 
 source.addEventListener("click", () => {
+  drawHighlight();
   describeCaretSoon();
 });
+source.addEventListener("select", drawHighlight);
 source.addEventListener("keyup", (event) => {
   if (["ArrowUp", "ArrowDown", "Enter", "Escape"].includes(event.key) && !completions.hidden) return;
-  clearTimeout(timer);
-  timer = setTimeout(lint, 300);
+  // Moving the caret changes no text, so nothing is linted here: a lint of a
+  // two-hundred-line buffer is 1.4 seconds of a frozen page, and running one for
+  // every arrow key is the whole of what made the page stutter under the
+  // keyboard.  What a caret does change is which bracket it is next to.
+  drawHighlight();
   describeCaretSoon();
 });
 source.addEventListener("blur", () => setTimeout(hideCompletions, 150));

@@ -300,18 +300,113 @@ export function tokenize(code, dialect = "scheme") {
 const escapeHtml = (text) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+const BRACKETS = "()[]{}";
+const OPENING = "([{";
+const CLOSING = ")]}";
+
+/** Return the offsets of the brackets a buffer pairs up, and of them all.
+ *
+ * `#(' and `#[' are one token of two characters, and the bracket in them is the
+ * character that opens the list, which is the last one.  A closing bracket with
+ * nothing open is not paired with the next opener: what is unmatched stays
+ * unmatched, which is what the caret is told.
+ */
+function bracketScan(code, dialect) {
+  const brackets = [];
+  const pairs = new Map();
+  const open = [];
+  let offset = 0;
+  for (const token of tokenize(code, dialect)) {
+    if (token.kind === "paren") {
+      const at = offset + token.text.length - 1;
+      const character = token.text[token.text.length - 1];
+      if (BRACKETS.includes(character)) {
+        brackets.push({start: offset, at, character});
+        if (OPENING.includes(character)) {
+          open.push(at);
+        } else if (open.length > 0) {
+          const opener = open.pop();
+          pairs.set(opener, at);
+          pairs.set(at, opener);
+        }
+      }
+    }
+    offset += token.text.length;
+  }
+  return {brackets, pairs};
+}
+
+/** Return the bracket the caret at OFFSET is asking about, or null.
+ *
+ * A caret counts as being on a bracket when it sits just before one or just
+ * after it, which is what every editor does -- a caret past a `)` is still
+ * asking about that `)`.
+ */
+function bracketAt(brackets, offset) {
+  // A bracket written `#(' is two characters, and a caret anywhere in it or just
+  // after it is asking about the list it opens; a one-character bracket spans
+  // the one character, so the two questions are the same question.
+  return brackets.find((bracket) => offset >= bracket.start && offset <= bracket.at + 1)
+    || null;
+}
+
+/** Return the bracket pair the caret at OFFSET is inside, as offsets.
+ *
+ * Two offsets when the bracket has a partner, one when it has none, and an empty
+ * list when the caret is not next to a bracket at all.  What counts as a bracket
+ * is the tokenizer's answer, so a `(`, a `[` or a `{` inside a string, a
+ * comment, a character or a `#;' datum is text, and is not paired with one.
+ */
+export function matchingBrackets(code, offset, dialect = "scheme") {
+  const {brackets, pairs} = bracketScan(code, dialect);
+  const bracket = bracketAt(brackets, offset);
+  if (!bracket) return [];
+  const partner = pairs.get(bracket.at);
+  return partner === undefined ? [bracket.at] : [bracket.at, partner];
+}
+
 /** Return CODE as HTML: one `span' per coloured token, the spacing as it was.
  *
  * The answer is what goes inside the highlight layer, so it must be the text of
  * the buffer and nothing else -- an entity for a bracket's own `<', and no
  * whitespace added anywhere, because the layer sits exactly under the textarea.
+ *
+ * MARKS is what the caret is asking about: `matched', a pair of offsets drawn as
+ * the couple they are, and `unmatched', the one bracket whose partner is not in
+ * the buffer.  A mark lands on a single character, so the token it falls inside
+ * is cut around it -- the buffer is drawn, and two of its characters are drawn
+ * differently.
  */
-export function highlight(code, dialect = "scheme") {
+export function highlight(code, dialect = "scheme", {matched = [], unmatched} = {}) {
+  const marked = new Map();
+  for (const at of matched) marked.set(at, "matched");
+  if (typeof unmatched === "number") marked.set(unmatched, "unmatched");
   let out = "";
+  let offset = 0;
   for (const token of tokenize(code, dialect)) {
-    out += token.kind
-      ? `<span class="t-${token.kind}">${escapeHtml(token.text)}</span>`
-      : escapeHtml(token.text);
+    const className = token.kind ? `t-${token.kind}` : "";
+    const start = offset;
+    offset += token.text.length;
+    const inside = [...marked.keys()]
+      .filter((at) => at >= start && at < offset)
+      .map((at) => at - start);
+    if (inside.length === 0) {
+      out += token.kind
+        ? `<span class="${className}">${escapeHtml(token.text)}</span>`
+        : escapeHtml(token.text);
+      continue;
+    }
+    let rest = token.text;
+    let at = 0;
+    for (const hit of inside) {
+      const before = rest.slice(at, hit);
+      if (before) out += `<span class="${className}">${escapeHtml(before)}</span>`;
+      const character = rest[hit];
+      out += `<span class="${className} ${marked.get(start + hit)}">${escapeHtml(character)}</span>`;
+      at = hit + 1;
+    }
+    const after = rest.slice(at);
+    if (after) out += `<span class="${className}">${escapeHtml(after)}</span>`;
   }
   return out;
 }

@@ -163,6 +163,7 @@ too high), and it compresses the module.  The one behaviour it has to be worked
 | the findings panel                   | rule, code (~SIFT012~), severity, place      |
 | click a finding                      | the cursor goes to it                        |
 | the context bar                      | a hover: what the symbol under the caret is  |
+| the bracket at the caret             | underlined together with the one it closes with, or shown as unmatched |
 | ~Ctrl-Space~                         | completion of the names the buffer defines   |
 | ~F12~ or ~Ctrl~+click                | jump to the definition, in this buffer       |
 | ~Outline~                            | the buffer's definitions, click to go there  |
@@ -298,10 +299,20 @@ a tab and the first one fails with the file's name.
 ** The colour
 
 The buffer is drawn twice: a ~textarea~ holding the text, and a ~pre~ under it
-holding the same text with a ~span~ around each token.  The two are scrolled
-together and have identical font metrics, which is the whole trick -- a
-character one pixel out of step is a colour sitting beside the letter it belongs
-to -- and it is the reason nothing in the highlight layer may add whitespace.
+holding the same text with a ~span~ around each token.  The two have identical
+font metrics, which is half the trick -- a character one pixel out of step is a
+colour sitting beside the letter it belongs to -- and the other half is that the
+layer is *moved* by the buffer's scroll offset instead of being scrolled itself.
+Two boxes that scroll on their own are two boxes that drift: a buffer that ends
+in a newline is one line taller in a ~textarea~ than the same text is in a ~pre~
+-- an HTML parser drops the last empty line -- so the two scroll ranges ended a
+line apart, and at the bottom of a file the colour sat a row above its text.
+Nothing in the highlight layer may add whitespace, for the same reason.
+
+The caret asks ~highlight.js~ which bracket it is next to, and the answer draws
+that bracket and the one it closes with, or the bracket alone when it has none:
+the tokenizer is what decides, so a ~(~ inside a string, a comment, a character
+or a ~#;~ datum is text and not a bracket.
 
 The tokens come from ~highlight.js~, which is JavaScript and not the reader in
 the wasm, for a reason that is about a keystroke rather than about purity: a read

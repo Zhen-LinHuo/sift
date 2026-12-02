@@ -211,6 +211,9 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--green); ou
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* The colour layer is moved, not scrolled, so what leaves it is clipped here:
+     the two boxes stay one box, and neither can have scroll range of its own. */
+  overflow: hidden;
 }
 
 .sheet .highlight,
@@ -218,23 +221,34 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--green); ou
   position: absolute;
   inset: 0;
   margin: 0;
-  padding: 14px 16px;
   border: 0;
   font-family: var(--mono);
   font-size: var(--size);
   line-height: var(--leading);
   white-space: pre;
-  overflow: auto;
   tab-size: 2;
   letter-spacing: 0;
 }
 
 .sheet .highlight {
+  padding: 0;
+  overflow: hidden;
   pointer-events: none;
   color: var(--fg);
 }
 
+/* The padding belongs to the text the layer holds, not to the layer: the buffer
+   scrolls its padding away with its text, and a padding left behind on the box
+   would be a frame that the text slides under. */
+.sheet .highlight > code {
+  display: block;
+  padding: 14px 16px;
+  will-change: transform;
+}
+
 .sheet textarea {
+  padding: 14px 16px;
+  overflow: auto;
   resize: none;
   background: transparent;
   color: transparent;
@@ -255,6 +269,12 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--green); ou
 .t-symbol  { color: var(--t-symbol); }
 .t-paren   { color: var(--t-paren); }
 .t-quote   { color: var(--t-quote); }
+
+/* A bracket the caret is next to, and the one it closes with: the couple is
+   drawn as a couple.  A bracket with no partner is drawn as what it is, and in
+   both themes, because these two reuse colours the two blocks already declare. */
+.t-paren.matched   { color: var(--bright); background: var(--select); font-weight: bold; }
+.t-paren.unmatched { color: var(--error); font-weight: bold; }
 
 /* ---- the panel ---- */
 
@@ -399,13 +419,22 @@ footer kbd {
 /* ---- the questions an editor asks ---- */
 
 .context {
+  /* One line, always: the bar says what the caret is on, and a bar that appears
+     and disappears as the caret moves is the editor jumping under the text a
+     reader is looking at.  A long signature is cut rather than wrapped, for the
+     same reason. */
   padding: 7px 22px;
   border-top: 1px solid var(--line);
   background: var(--ink-3);
   font-size: 12px;
   color: var(--fg);
-  white-space: pre-wrap;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.5;
+  /* 7px of padding twice, the border, and one line of 1.5: the bar is exactly
+     this tall whether it holds a sentence or nothing. */
+  height: calc(15px + 1.5em);
 }
 
 .sheet .completions {
