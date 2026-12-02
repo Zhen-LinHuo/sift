@@ -16,9 +16,15 @@ by hand, so it shows what the checkout does today.
 
 The first scene is the command line -- =sift lint=, then =sift fix --write=,
 then the formatter's own diff and a re-lint that is quiet -- in ~kgx~, GNOME
-Console, which draws without a GPU.  The second is the same file in Emacs with
-~sift-mode~ and its Flymake backend, the diagnostic at point read out in the
-echo area, then =M-x sift-fix-buffer= and =M-x sift-format-buffer=.
+Console, which draws without a GPU.
+
+The second is the same file in Emacs, in two acts.  ~sift-mode~ alone is act
+one: Flymake shows the findings, the one under point is read out in the echo
+area, and =M-x sift-fix-buffer= applies the fixes.  Act two is the same buffer
+with Eglot, where a language server answers -- the hover for the symbol at
+point, the inlay hints that name a call's arguments, =M-.= to the definition,
+and =M-x eglot-format=: the same formatter the command line runs, over the wire,
+putting right the indentation the fixes left behind.
 
 ** What it needs
 

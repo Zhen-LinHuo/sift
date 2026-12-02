@@ -21,7 +21,7 @@ type_slowly() {
   local index
   for ((index = 0; index < ${#text}; index++)); do
     printf '%s' "${text:index:1}"
-    sleep 0.03
+    sleep 0.025
   done
 }
 
@@ -37,10 +37,10 @@ run() {
 clear
 sleep 2.0
 
-run "sift lint report.scm" 2.0
-run "sift fix --write report.scm" 1.6
-run "sift format --diff report.scm" 2.2
-run "sift format --write report.scm && sift lint report.scm" 2.0
+run "sift lint report.scm" 1.8
+run "sift fix --write report.scm" 1.4
+run "sift format --diff report.scm" 2.0
+run "sift format --write report.scm && sift lint report.scm" 1.8
 
 touch "$SIFT_DEMO_WORK/.scene-done"
 sleep 2
