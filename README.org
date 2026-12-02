@@ -18,7 +18,7 @@
 
 /for Scheme, Racket, Emacs Lisp and Common Lisp/
 
-[[https://github.com/jjba23/sift/actions/workflows/ci.yml][https://github.com/jjba23/sift/actions/workflows/ci.yml/badge.svg]] [[./badges/license-mit.svg]] [[./badges/release-1.40.7.svg]] [[./badges/guile-3.0+.svg]] [[./badges/guix-channel.svg]] [[./badges/nix-flake.svg]]
+[[https://github.com/jjba23/sift/actions/workflows/ci.yml][https://github.com/jjba23/sift/actions/workflows/ci.yml/badge.svg]] [[./badges/license-mit.svg]]  [[./badges/guile-3.0+.svg]] [[./badges/guix-channel.svg]] [[./badges/nix-flake.svg]]
 [[./badges/lsp-server.svg]] [[./badges/rules-95.svg]]
 
 - 📖 *API reference:* [[https://jointhefreeworld.org/api-docs/sift/index.html][Sift API reference]]
