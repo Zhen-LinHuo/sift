@@ -546,9 +546,11 @@ the same thing; the rules that are about gexp syntax itself keep asking
 
 (define (count-occurrences needle haystack)
   "Return how often @var{needle} occurs in @var{haystack}."
-  (let loop ((start 0) (count 0))
-    (let ((at (string-contains haystack needle start)))
-      (if at (loop (+ at (string-length needle)) (+ count 1)) count))))
+  (let loop ((text haystack) (count 0))
+    (let ((at (string-contains text needle)))
+      (if at
+        (loop (substring text (+ at (string-length needle))) (+ count 1))
+        count))))
 
 (define (input-entry-droppable? source package policy entry package-node)
   "Return @code{#t} when @var{policy} lets the label of @var{entry} be dropped.

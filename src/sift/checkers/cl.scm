@@ -69,6 +69,19 @@ packages in one tree must not lend each other's exports."
   (any (lambda (extension) (string-suffix? extension name))
        '(".lisp" ".lsp" ".cl" ".asd")))
 
+(define (directory-of path)
+  "Return the directory part of @var{path}, or @code{\".\"} when it names none.
+
+This is Guile's @code{dirname}, written out here because it is a Guile
+procedure and not an R7RS one: a build target may have no directories to name,
+and the function must still be bound."
+  (let loop ((index (- (string-length path) 1)))
+    (cond
+      [(< index 0) "."]
+      [(char=? (string-ref path index) #\/)
+       (if (= index 0) "/" (substring path 0 index))]
+      [else (loop (- index 1))])))
+
 (define (source-file-of ast)
   "Return the file the @var{ast} was read from, or @code{#f}."
   (and (pair? ast) (source-location-file (node-start (car ast)))))
@@ -89,7 +102,7 @@ buffer with no path falls back to its own `defpackage`."
           ;; shortcut: the package files are read once per linted file, not
           ;; once per run, so a large CL project pays O(n^2) reads.  Cache by
           ;; the directory's file stamps if a real tree notices it.
-          (let* ((directory (dirname source))
+          (let* ((directory (directory-of source))
                  (files (false-if-exception
                          (scandir directory lisp-source-name?))))
             (delete-duplicates

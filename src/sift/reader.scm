@@ -685,7 +685,7 @@ lower case, which is the case this program's own tables are written in; a name
 written with a bar or an escape is taken as written, because the reader cannot
 promise what the escaping means without expanding it."
   (if (and (eq? (reader-dialect r) 'cl)
-        (not (string-any (lambda (c) (memv c '(#\| #\\))) text)))
+        (not (string-index text (lambda (c) (memv c '(#\| #\\))))))
     (string-downcase text)
     text))
 
