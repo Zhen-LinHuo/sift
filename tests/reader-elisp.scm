@@ -63,6 +63,27 @@
       (let ((source "(defvar ctrl-c-replacement ?\\034)\n(defvar latin-a ?\\x41)\n(defvar max-code #x10FFFF)\n(defvar bits #b00000000)\n"))
         (assert-same-text #:expect source #:got (round-trip source))))
 
+    (test "an unknown # token is one atom, and is reported"
+      ;; The token is kept whole: splitting it writes a file Emacs cannot
+      ;; read and says nothing about it.  `#o1o01203312` is the typo Emacs
+      ;; itself rejects as `integer, radix 8'; `#foo' is no form at all.
+      (assert-equal
+        #:expect '((1 13 unknown) (2 13 unknown))
+        #:got (errors-elisp "(defconst a #o1o01203312)\n(defconst b #foo)\n"))
+      (assert-same-text
+       #:expect "(defconst a #o1o01203312)\n(defconst b #foo)\n"
+       #:got (round-trip "(defconst a #o1o01203312)\n(defconst b #foo)\n")))
+
+    (test "the # forms Emacs Lisp does have stay clean"
+      (assert-equal
+        #:expect '()
+        #:got (errors-elisp
+               "#'x #&8\"\\377\" #s(hash-table) #^^[3 0 97] #[0 \"\\300\\207\" [nil] 1] #:foo"))
+      (assert-same-text
+       #:expect "#'x #&8\"\\377\" #s(hash-table) #^^[3 0 97] #[0 \"\\300\\207\" [nil] 1] #:foo"
+       #:got (round-trip
+              "#'x #&8\"\\377\" #s(hash-table) #^^[3 0 97] #[0 \"\\300\\207\" [nil] 1] #:foo")))
+
     (test "a function quote is a prefix, like a quote"
       (assert-equal #:expect '((function foo) (quote bar))
         #:got (read-elisp "#'foo 'bar")))

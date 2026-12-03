@@ -718,7 +718,7 @@ promise what the escaping means without expanding it."
          ;; without its `#:'.  In Racket `:height' and `foo:bar' are ordinary
          ;; identifiers, so nothing is a marker there.
          (marker (and (eq? type 'symbol)
-                   (not (eq? (reader-dialect r) 'racket))
+                   (memq (reader-dialect r) '(scheme cl))
                    (package-marker-of (or name text)))))
     (make-node 'atom text
                (index->location r start)
@@ -1110,8 +1110,60 @@ ordinary atom reader would stop at it."
               [(and digit (memv digit '(#\r #\R))) #t]
               [else #f])))])))
 
+(define (digit-value character)
+  "Return the value of @var{character} in a radix integer, or @code{#f}."
+  (cond
+    [(char-numeric? character) (- (char->integer character)
+                                  (char->integer #\0))]
+    [(char-alphabetic? character)
+     (+ 10 (- (char->integer (char-downcase character))
+              (char->integer #\a)))]
+    [else #f]))
+
+(define (valid-radix-literal? text)
+  "Return @code{#t} when @var{text}, a `#...' token, is a radix integer.
+
+`#o1o01203312' has the shape of one and no value: the `o' inside the digits
+is the typo Emacs itself reports as `integer, radix 8'."
+  (let* ((body (substring text 1))
+         (length (string-length body))
+         (first (and (> length 0) (string-ref body 0)))
+         (prefix (and (memv first '(#\b #\B #\o #\O #\x #\X))
+                   (char-downcase first)))
+         (radix (case prefix
+                  [(#\b) 2]
+                  [(#\o) 8]
+                  [(#\x) 16]
+                  [else #f])))
+    (and (> length 0)
+      (let* ((radix (or radix
+                      (let loop ((i 0))
+                        (cond
+                          [(>= i length) #f]
+                          [(char-numeric? (string-ref body i)) (loop (+ i 1))]
+                          [(memv (string-ref body i) '(#\r #\R))
+                           (and (> i 0)
+                             (string->number (substring body 0 i)))]
+                          [else #f]))))
+             (digits (if prefix
+                       (substring body 1)
+                       (let ((at (string-index body #\r)))
+                         (if at (substring body (+ at 1)) body)))))
+        (and radix (>= radix 2) (<= radix 36)
+          (> (string-length digits) 0)
+          (let loop ((i 0))
+            (cond
+              [(>= i (string-length digits)) #t]
+              [else
+                (let ((value (digit-value (string-ref digits i))))
+                  (and value (< value radix) (loop (+ i 1))))])))))))
+
 (define (read-elisp-radix-literal r)
-  "Read an Emacs Lisp radix integer as one atom, kept as written."
+  "Read an Emacs Lisp radix integer as one atom, kept as written.
+
+An invalid one -- the `o' in `#o1o01203312' -- is kept whole as well, and
+reported: splitting it is neither reading the file nor saying that sift did
+not."
   (let ((start (reader-index r)))
     (advance! r) ; the #
     (let loop ()
@@ -1119,7 +1171,32 @@ ordinary atom reader would stop at it."
         (when (and c (not (atom-delimiter? r c)))
           (advance! r)
           (loop))))
-    (atom-node r start (reader-index r))))
+    (let ((node (atom-node r start (reader-index r))))
+      (unless (valid-radix-literal? (node-value node))
+        (record-error! r start 'warning
+                       (format #f "unknown reader syntax `~a` in Emacs Lisp; kept as written"
+                               (node-value node))))
+      node)))
+
+(define* (read-elisp-hash-atom r #:key (warn? #t))
+  "Read an Emacs Lisp `#' token sift has no construct for, as one atom.
+
+`#:foo' is an uninterned symbol and is kept without a word; `#foo' or a
+foreign reader macro is kept and reported, because a formatter that split it
+would write a file Emacs cannot read and say nothing about it."
+  (let ((start (reader-index r)))
+    (advance! r) ; the #
+    (let loop ()
+      (let ((c (peek r)))
+        (when (and c (not (atom-delimiter? r c)))
+          (advance! r)
+          (loop))))
+    (let ((node (atom-node r start (reader-index r))))
+      (when warn?
+        (record-error! r start 'warning
+                       (format #f "unknown reader syntax `~a` in Emacs Lisp; kept as written"
+                               (node-value node))))
+      node)))
 
 (define (read-hash r)
   (let ((start (reader-index r))
@@ -1166,6 +1243,17 @@ ordinary atom reader would stop at it."
       [(eqv? c #\\) (read-char-literal r)]
       [(and (eq? (reader-dialect r) 'elisp) (elisp-radix-literal? r))
        (read-elisp-radix-literal r)]
+      ;; `#:foo' is Emacs Lisp's uninterned symbol, and is one atom.
+      [(and (eq? (reader-dialect r) 'elisp) (eqv? c #\:))
+       (read-elisp-hash-atom r #:warn? #f)]
+      ;; A `#' form sift does not know is kept whole and reported, rather
+      ;; than split into a `#' and whatever followed it.
+      [(and (eq? (reader-dialect r) 'elisp)
+         (let* ((end (hash-token-end r))
+                (next (and (< end (reader-length r))
+                        (string-ref (reader-source r) end))))
+           (not (glued-datum-char? next))))
+       (read-elisp-hash-atom r)]
       [else (read-hash-token r)])))
 
 ;;; ===== The dispatch =====
