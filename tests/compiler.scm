@@ -179,6 +179,30 @@ bad.el:2:4: Warning: the function ‘unbound-fn’ is not known to be defined.
                          #t)
             #:name "about the function that was never defined"))))
 
+    (test "a project's package is loaded before its file is compiled"
+      (if (not (compiler-available? 'cl))
+        (assert-true #t #:name "sbcl is not installed; skipped")
+        (with-temp-directory
+          (lambda (directory)
+            (spit (string-append directory "/package.lisp")
+                  "(defpackage #:sift-probe\n  (:use #:cl))\n")
+            (let ((main (string-append directory "/main.lisp")))
+              (spit main
+                    "(in-package #:sift-probe)\n\n(defun f ()\n  (undefined-helper))\n")
+              (let ((result (compile-text/status
+                             (slurp main)
+                             #:dialect 'cl #:file main #:root directory)))
+                (assert-equal #:expect 'ok #:got (car result)
+                  #:name "the compiler read the file")
+                (assert-true
+                  (and (any (lambda (diagnostic)
+                              (string-contains
+                               (string-downcase (message-of diagnostic))
+                               "undefined-helper"))
+                            (cdr result))
+                    #t)
+                  #:name "and answered about the undefined function")))))))
+
     (test "a file whose package does not exist is a failure, not an empty answer"
       (if (not (compiler-available? 'cl))
         (assert-true #t #:name "sbcl is not installed; skipped")

@@ -40,10 +40,13 @@
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-13)
   #:use-module (ice-9 format)
+  #:use-module (ice-9 ftw)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 regex)
   #:use-module (ice-9 textual-ports)
   #:use-module (ice-9 threads)
+  #:use-module (sift records)
+  #:use-module (sift reader)
   #:export (compiler-diagnostic?
             compiler-diagnostic-tool
             compiler-diagnostic-severity
@@ -297,13 +300,94 @@ end the string early; everything else, UTF-8 included, is written as it is."
                load-paths)
           (quoted-string file)))
 
+(define (project-lisp-file? name)
+  "Return @code{#t} when @var{name} is a source a Common Lisp project reads."
+  (any (lambda (extension) (string-suffix? extension name))
+       '(".lisp" ".lsp" ".cl" ".asd")))
+
+(define (project-lisp-files directory)
+  "Return source files under @var{directory}, at most a bounded handful.
+
+A compile asks about one buffer, and reading a whole tree for its package
+forms must not turn that into a project scan.  Hidden directories, version
+control and build output are skipped."
+  (let loop ((pending (list directory)) (found '()) (count 0))
+    (cond
+      [(or (null? pending) (>= count 80)) (reverse found)]
+      [else
+        (let* ((dir (car pending))
+               (entries (or (false-if-exception
+                             (scandir dir
+                                      (lambda (name)
+                                        (not (or (member name '("." ".."))
+                                               (string-prefix? "." name))))))
+                          '())))
+          (for-each
+           (lambda (name)
+             (let ((path (string-append dir "/" name)))
+               (cond
+                 [(and (< count 80) (project-lisp-file? name))
+                  (set! found (cons path found))
+                  (set! count (+ count 1))]
+                 [(and (< count 80)
+                    (not (member name '(".git" "target" "build" "dist"
+                                        ".cache" "node_modules")))
+                    (eq? 'directory
+                         (false-if-exception (stat:type (stat path)))))
+                  (set! pending (append pending (list path)))])))
+           entries)
+          (loop (cdr pending) found count))])))
+
+(define (defpackage-forms path)
+  "Return the source text of @var{path}'s top-level `defpackage' forms."
+  (let ((text (false-if-exception (call-with-input-file path get-string-all))))
+    (if (not text)
+      '()
+      ;; the cheap test first: most project files have no package at all
+      (if (not (string-contains (string-downcase text) "defpackage"))
+        '()
+        (call-with-values
+          (lambda () (read-source #:source text #:dialect 'cl #:file path))
+          (lambda (ast errors)
+            (filter-map
+             (lambda (node)
+               (and (node-list? node)
+                 (eq? (node-head-name node) 'defpackage)
+                 (let ((start (source-location-index (node-start node)))
+                       (end (source-location-index (node-end node))))
+                   (and start end (substring text start end)))))
+             ast)))))))
+
+(define (project-package-prologue root file)
+  "Return Lisp text that defines the project's packages, or @code{#f}.
+
+A Common Lisp file is compiled in the package its `in-package' names, and
+that package is defined in another file; without its `defpackage' SBCL stops
+at the first form.  Each form is evaluated under `ignore-errors', because one
+package that needs a library the image does not have must not take the others
+with it."
+  (let ((directory (or root (and file (dirname file)))))
+    (and directory
+      (let ((forms (append-map defpackage-forms
+                               (project-lisp-files directory))))
+        (and (pair? forms)
+          (string-join
+           (map (lambda (form)
+                  (format #f "(ignore-errors (eval '~a))" form))
+                (delete-duplicates forms))
+           "\n"))))))
+
 (define (sbcl-script file output)
   "Return the Common Lisp program that compiles @var{file} into @var{output}."
   (format #f "(compile-file ~a :output-file ~a)"
           (quoted-string file) (quoted-string output)))
 
-(define* (compiler-command dialect file output load-paths)
-  "Return @code{(program . arguments)} that compiles @var{file}."
+(define* (compiler-command dialect file output load-paths #:optional prologue)
+  "Return @code{(program . arguments)} that compiles @var{file}.
+
+@var{prologue}, when given, is a Common Lisp file SBCL loads before the
+compile: the project's own `defpackage' forms, so a file in another package
+is read as that package."
   (case dialect
     [(scheme)
      (cons "guild"
@@ -317,8 +401,9 @@ end the string early; everything else, UTF-8 included, is written as it is."
                  (elisp-script file output load-paths)))]
     [(cl)
      (cons "sbcl"
-           (list "--noinform" "--non-interactive" "--disable-debugger"
-                 "--eval" (sbcl-script file output)))]
+           (append (list "--noinform" "--non-interactive" "--disable-debugger")
+                   (if prologue (list "--load" prologue) '())
+                   (list "--eval" (sbcl-script file output))))]
     [else #f]))
 
 (define output-limit 1000000)
@@ -384,6 +469,9 @@ the project, and an unsaved buffer is compiled as it is."
       (cons 'unavailable '())
       (let* ((source (temporary-path dialect))
              (output (temporary-path dialect))
+             (prologue-text (and (eq? dialect 'cl)
+                              (project-package-prologue root file)))
+             (prologue (and prologue-text (temporary-path dialect)))
              (load-paths (delete-duplicates
                           (filter (lambda (path)
                                     (and path (not (string-null? path))
@@ -397,9 +485,14 @@ the project, and an unsaved buffer is compiled as it is."
         (dynamic-wind
           (lambda ()
             (false-if-exception
-             (call-with-output-file source (lambda (port) (display text port)))))
+             (call-with-output-file source (lambda (port) (display text port))))
+            (when prologue
+              (false-if-exception
+               (call-with-output-file prologue
+                                      (lambda (port) (display prologue-text port))))))
           (lambda ()
-            (let ((command (compiler-command dialect source output load-paths)))
+            (let ((command (compiler-command dialect source output load-paths
+                                             prologue)))
               (if (not command)
                 (cons 'unavailable '())
                 (let ((printed (run-program (car command) (cdr command))))
@@ -419,7 +512,9 @@ the project, and an unsaved buffer is compiled as it is."
                     [else (cons 'ok '())])))))
           (lambda ()
             (false-if-exception (delete-file source))
-            (false-if-exception (delete-file output))))))))
+            (false-if-exception (delete-file output))
+            (when prologue
+              (false-if-exception (delete-file prologue)))))))))
 
 (define* (compile-text text #:key (dialect 'scheme) (file #f) (root #f))
   "Return the diagnostics @var{dialect}'s compiler makes about @var{text}.
