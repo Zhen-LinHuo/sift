@@ -649,6 +649,15 @@ what the index is asked about."
    (field "range" (json-range text (definition-index definition)
                               (definition-end definition)))))
 
+(define (type-like-definition? definition)
+  "Return @code{#t} when @var{definition} is a class, structure or type.
+
+A class is named in value position and usually quoted -- `(make-instance
+'point)' -- so its mentions live under a quote, which a rename of a variable
+must not enter."
+  (and definition
+    (memq (definition-kind definition) '(class struct type))))
+
 (define* (definition-sites-in ast workspace documents uri text dialect index
                               #:key deadline)
   "Return every place the symbol at @var{index} is defined, in the project.
@@ -784,7 +793,8 @@ lives."
                       (set! locations
                             (cons (reference-location site-uri site-text node)
                                   locations))))
-                  (occurrences-of site-ast name #:package package)))))
+                  (occurrences-of site-ast name #:package package
+                                  #:quoted-names? (type-like-definition? definition))))))
            (project-texts workspace documents uri text dialect))
           (list->vector (reverse locations)))])))
 
@@ -807,7 +817,8 @@ lives."
                  ;; 2 is a read, 3 a write: the declaration is where the name
                  ;; is written, and its mentions are where it is read.
                  (field "kind" (if (memv (form-start node) declarations) 3 2))))
-              (occurrences-of ast name #:package package)))))))
+              (occurrences-of ast name #:package package
+                              #:quoted-names? (type-like-definition? definition))))))))
 
 (define (symbol-detail definition text)
   "Return the first line of a definition's form, as an outline shows it."
@@ -1054,7 +1065,8 @@ an editor will not apply the edit over typing that arrived in the meantime."
                    (site-text (cadr site)))
                (add-change site-uri site-text
                            (occurrences-of (ast-of-text site-text dialect) name
-                                           #:package package)
+                                           #:package package
+                                           #:quoted-names? (type-like-definition? definition))
                            (and version (string=? site-uri uri) version))))
            (project-texts workspace documents uri text dialect)))
         (json-object (field "documentChanges" (list->vector (reverse changes))))))))

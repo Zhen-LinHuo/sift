@@ -136,6 +136,15 @@ as @code{(name line column)}, or @code{#f}."
         ;; the name in value position is the variable
         (assert-resolves source "thing))" (list "thing" 1 9) #:dialect 'cl)))
 
+    (test "a quoted class name resolves to the class"
+      (assert-resolves
+       "(defclass point ()\n  ())\n\n(defun make ()\n  (make-instance 'point))\n"
+       "'point" (list "point" 1 11) #:dialect 'cl)
+      ;; a quoted variable is data, not a mention of the variable
+      (assert-equal #:expect #f
+        #:got (where-at "(defvar thing 1)\n(list 'thing)\n"
+                        "'thing" #:dialect 'cl)))
+
     (test "an internal definition is a definition of the body it sits in"
       (assert-resolves "(define (f)\n  (define (g) 1)\n  (g))\n"
                        "(g))" (list "g" 2 12) #:delta 1))

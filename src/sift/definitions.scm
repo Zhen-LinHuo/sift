@@ -739,14 +739,17 @@ file has selected where it is written, which is what makes `run' in package
       (equal? own package)
       (equal? package (package-at ast (node-index node))))))
 
-(define* (occurrences-of ast name #:key (package #f))
+(define* (occurrences-of ast name #:key (package #f) (quoted-names? #f))
   "Return every symbol atom in @var{ast} called @var{name}, in source order.
 
 A quote is not entered, because `'(a b)' is a list of data; a datum comment is
 not entered either, for the reason the reader was told not to read it.
 
 @var{package}, when given, keeps only the mentions that name @var{package}'s
-symbol: a rename of `one:run' must not rewrite a `two:run'."
+symbol: a rename of `one:run' must not rewrite a `two:run'.
+@var{quoted-names?} enters a quote, which is what a class name needs:
+`(make-instance 'point)' mentions `point', and a rename of the class must reach
+it."
   (let ((found '()))
     (define (walk node)
       (cond
@@ -755,7 +758,7 @@ symbol: a rename of `one:run' must not rewrite a `two:run'."
          ;; `'x' names the same symbol as `x', so a quote prefix passes
          ;; through to its child and nothing else.
          (let ((child (node-child node)))
-           (when (and child (not (quoted? node))) (walk child)))]
+           (when (and child (or (not (quoted? node)) quoted-names?)) (walk child)))]
         [(node-atom? node)
          (when (and (eq? (node-atom-type node) 'symbol)
                  (string=? (or (symbol-name node) "") name)
@@ -904,23 +907,34 @@ apart the way Common Lisp does."
   (call-with-values (lambda () (node-path-at ast index))
     (lambda (node ancestors)
       (let ((atom (symbol-at-node node)))
-        (and atom
-          (let* ((name (symbol-name atom))
-                 (package (symbol-package atom))
-                 (kinds (if (operator-at? atom ancestors)
-                          '(function macro method alias)
-                          '(variable constant))))
-            (cond
-              [package
-                (or (top-level-definition ast name #:package package #:kinds kinds)
-                  (top-level-definition ast name #:package package))]
-              [else
-                (let ((self (self-binding ancestors atom)))
-                  (cond
-                    [self (binding-definition (car self) (cdr self))]
-                    [else (or (resolve-in-scope ancestors name index)
-                            (top-level-definition ast name #:kinds kinds)
-                            (top-level-definition ast name))]))])))))))
+        (cond
+          [atom
+            (let* ((name (symbol-name atom))
+                   (package (symbol-package atom))
+                   (kinds (if (operator-at? atom ancestors)
+                            '(function macro method alias)
+                            '(variable constant))))
+              (cond
+                [package
+                  (or (top-level-definition ast name #:package package #:kinds kinds)
+                    (top-level-definition ast name #:package package))]
+                [else
+                  (let ((self (self-binding ancestors atom)))
+                    (cond
+                      [self (binding-definition (car self) (cdr self))]
+                      [else (or (resolve-in-scope ancestors name index)
+                              (top-level-definition ast name #:kinds kinds)
+                              (top-level-definition ast name))]))]))]
+          ;; A class is named by quoting it: `(make-instance 'point)' and a
+          ;; `defmethod' specializer both name the class, and neither is an
+          ;; operator, so the atom under the quote is a value that no
+          ;; variable answers for.
+          [(and (node-prefix? node) (equal? (node-token node) "'")
+             (node-atom? (node-child node)))
+           (let ((name (symbol-name (node-child node))))
+             (and name (top-level-definition ast name
+                                             #:kinds '(class struct type))))]
+          [else #f])))))
 
 ;;; ===== What an editor calls a symbol =====
 
