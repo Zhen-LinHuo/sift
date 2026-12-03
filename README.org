@@ -1310,3 +1310,8 @@ sift is free software under the MIT license; [[file:LICENSE][LICENSE]] carries t
 short permissive license is a practical requirement rather than a sentiment: a
 formatter that spreads through other people's pipelines cannot carry a licensing
 question with it.
+
+* What some say about Sift
+
+- https://jointhefreeworld.org/blog/articles/lisps/sift-the-lisp-formatter-i-kept-trying-to-write/
+- https://www.reddit.com/r/lisp/comments/1yb7w4b/sift_v1412_format_lint_lsp_for_scheme_racket/
