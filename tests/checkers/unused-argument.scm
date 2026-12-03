@@ -13,6 +13,7 @@
 (define-module (tests checkers unused-argument)
   #:declarative? #t
   #:use-module (veritas veritas)
+  #:use-module (sift records)
   #:use-module (sift lint)
   #:use-module (tests helpers)
   #:export (spec))
@@ -40,9 +41,22 @@
       (assert-warnings #:source "(define* (g (a 1) #:key b) (list a))\n"
                        #:checker 'unused-argument #:expect '((1 25))))
 
-    (test "reads a specialized Common Lisp parameter"
+    (test "a defgeneric declares an arity, so its lambda list is not a body"
+      (assert-warnings #:source "(defgeneric area (shape))\n"
+                       #:dialect 'cl #:checker 'unused-argument #:expect '()))
+
+    (test "a method conforms to its generic's lambda list"
       (assert-warnings #:source "(defmethod area ((shape circle)) 1)\n"
-                       #:dialect 'cl #:checker 'unused-argument #:expect '((1 19))))
+                       #:dialect 'cl #:checker 'unused-argument #:expect '()))
+
+    (test "Common Lisp is told to declare the argument ignored"
+      (let ((warnings (warnings-of "(defun g (width) 1)\n" #:dialect 'cl
+                                   #:checker 'unused-argument)))
+        (assert-warning-count #:source "(defun g (width) 1)\n" #:dialect 'cl
+                              #:checker 'unused-argument #:count 1)
+        (assert-true (and (string-contains (lint-warning-message (car warnings))
+                                           "(declare (ignore width))") #t)
+          #:name "the fix is the Common Lisp declaration")))
 
     (test "accepts a lambda that uses its parameter"
       (assert-warnings #:source "(map (lambda (x) (* x 2)) xs)\n"

@@ -37,16 +37,16 @@
 
     (test "a file that is rewritten has a different stamp"
       (with-temp-directory
-       (lambda (directory)
-         (let* ((path (string-append directory "/a.scm"))
-                (before (file-stamp path)))
-           (spit path "(define (f) 1)\n")
-           (let ((after (file-stamp path)))
-             (assert-true (not (equal? before after))
-               #:name "writing a file changes its stamp")
-             (spit path "(define (f) 2 2)\n")
-             (assert-true (not (equal? after (file-stamp path)))
-               #:name "and writing it again changes it again"))))))
+        (lambda (directory)
+          (let* ((path (string-append directory "/a.scm"))
+                 (before (file-stamp path)))
+            (spit path "(define (f) 1)\n")
+            (let ((after (file-stamp path)))
+              (assert-true (not (equal? before after))
+                #:name "writing a file changes its stamp")
+              (spit path "(define (f) 2 2)\n")
+              (assert-true (not (equal? after (file-stamp path)))
+                #:name "and writing it again changes it again"))))))
 
     ;; --- what changed -------------------------------------------------
 

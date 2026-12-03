@@ -134,8 +134,18 @@ buffer, ~sift-format-buffer~ may therefore disagree with ~TAB~ on a form headed
 by a third-party macro.  The workable order is: enable ~sift-flymake-mode~ (or
 Eglot) for the rules, use ~sift-fix-buffer~ for the fixes, and leave
 format-on-save disabled unless those macros are listed in ~indent-rules~.
-Scheme and Common Lisp carry no such ambiguity, because the editor holds no
-better information than sift does.
+
+Scheme and Common Lisp carry a *larger* ambiguity than Emacs Lisp, not a
+smaller one: ~scheme-indent-function~ and ~common-lisp-indent-function~ hold
+per-symbol properties and name heuristics that sift's table does not, and
+~TAB~ is the indenter a developer actually presses.  Measured over Emacs's
+own Emacs Lisp, ~indent-region~ reproduces the author's columns for 92–99 % of
+code lines and ~sift format~ for 59–90 %; over ~gpgme.lisp~, 90 % against
+37 %.  The advice is the same as for Emacs Lisp: give formatting to one
+authority.  Either leave ~sift-format-on-save~ off and keep ~sift lint~ in
+the pipeline, or make Emacs follow sift's table.  `sift indent-rules --emacs`
+prints the properties that do the latter -- for the dialect named by
+~--dialect~ -- and a project puts them in its init file once.
 
 
 Back to the [[file:../README.org][README]].

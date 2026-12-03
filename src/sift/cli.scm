@@ -66,6 +66,7 @@
   sift doctor                         # what ran, what it read, what it decided
   sift lsp                            # a language server on stdin and stdout
   sift list-checkers [--dialect DIALECT]
+  sift indent-rules [--dialect DIALECT] [--emacs]
   sift explain CHECKER-NAME
   sift config show|explain|trust ...
   sift version
@@ -107,10 +108,14 @@ Run `sift COMMAND --help' for the options of a command.
            (lambda (opt name arg state) (acons 'diff #t state)))
    (option '("label") #t #f
            (lambda (opt name arg state) (acons 'label arg state)))
+   (option '("emacs") #f #f
+           (lambda (opt name arg state) (acons 'emacs #t state)))
    (option '("brackets") #t #f
            (lambda (opt name arg state) (acons 'brackets arg state)))
    (option '("blank-lines") #t #f
            (lambda (opt name arg state) (acons 'blank-lines arg state)))
+   (option '("indent-char") #t #f
+           (lambda (opt name arg state) (acons 'indent-char arg state)))
    (option '(#\V "version") #f #f
            (lambda (opt name arg state) (acons 'version #t state)))
    (option '("comment-align") #f #f
@@ -289,6 +294,11 @@ this program refuses to tell."
     (usage-error "unknown blank-line style `~a'; sift knows preserve and one"
                  value)))
 
+(define (indent-char-option value)
+  (or (string->indent-char value)
+    (usage-error "unknown indentation character `~a'; sift knows space and tab"
+                 value)))
+
 (define (format-option value)
   (let ((format (string->symbol value)))
     (if (memq format '(human json null github sarif))
@@ -312,6 +322,7 @@ this program refuses to tell."
     (format . ,format-option)
     (brackets . ,brackets-option)
     (blank-lines . ,blank-lines-option)
+    (indent-char . ,indent-char-option)
     (line-length . ,(positive-integer-option "--line-length"))
     (indent . ,(positive-integer-option "--indent"))))
 
@@ -602,6 +613,7 @@ command line, and only a run that writes its result to a file passes it."
   (format-source source #:dialect dialect #:file path
                  #:style (config-ref config 'style)
                  #:indent (config-ref config 'indent)
+                 #:indent-char (config-ref config 'indent-char)
                  #:comment-align (config-ref config 'comment-align)
                  #:brackets (config-ref config 'brackets)
                  #:blank-lines (config-ref config 'blank-lines)
@@ -703,13 +715,13 @@ text goes to stdout, so `format' is a filter."
 The error has already been printed by the time #f comes back, so the caller
 only has to answer with the usage status."
   (with-config-error-handler
-   (lambda ()
-     (call-with-values
-       (lambda ()
-         (load-config #:cli overrides
-                      #:config-file (assq-ref state 'config)
-                      #:trust (and (assq 'trust-config state) #t)))
-       (lambda (config layers) config)))))
+    (lambda ()
+      (call-with-values
+        (lambda ()
+          (load-config #:cli overrides
+                       #:config-file (assq-ref state 'config)
+                       #:trust (and (assq 'trust-config state) #t)))
+        (lambda (config layers) config)))))
 
 (define* (with-config-and-files overrides state thunk)
   "Run @var{thunk} on the configuration and the files its filter keeps.
@@ -1382,6 +1394,47 @@ untrusted.  That is what this prints."
   (format #t "sift ~a~%" sift-version)
   0)
 
+;;; ===== indent-rules =====
+
+(define (emacs-indent-property dialect)
+  "Return the Emacs symbol property @var{dialect}'s mode reads."
+  (case dialect
+    [(elisp) "lisp-indent-function"]
+    [(cl) "common-lisp-indent-function"]
+    [(racket) "racket-indent-function"]
+    [else "scheme-indent-function"]))
+
+(define (command-indent-rules args)
+  "Print the dialect's indentation table, or the Emacs properties for it.
+
+`--emacs' is the reconciliation #28 asks for: sift's body is two columns, and
+Emacs's property is one less than the column, so a spec of 1 reproduces
+sift's `if' in scheme, Emacs Lisp and Common Lisp modes.  A project that
+formats with sift pastes the result into its init file and TAB agrees."
+  (let* ((state (parse-options args))
+         (name (assq-ref state 'dialect))
+         (dialect (if name
+                    (or (string->dialect name)
+                      (usage-error "unknown dialect `~a'" name))
+                    'scheme))
+         (table (sort (filter (lambda (entry) (integer? (cdr entry)))
+                              (indent-rules dialect))
+                      (lambda (a b)
+                        (string<? (symbol->string (car a))
+                                  (symbol->string (car b)))))))
+    (if (assq 'emacs state)
+      (begin
+        (format #t ";; sift's ~a indentation, for Emacs~%" dialect)
+        (for-each
+         (lambda (entry)
+           (format #t "(put '~a '~a ~a)~%"
+                   (car entry) (emacs-indent-property dialect)
+                   (max 0 (- (cdr entry) 1))))
+         table))
+      (for-each (lambda (entry) (format #t "~a ~a~%" (car entry) (cdr entry)))
+                table))
+    0))
+
 ;;; ===== config subcommand =====
 
 (define (command-config args)
@@ -1444,6 +1497,7 @@ untrusted.  That is what this prints."
        [(lint) (command-lint rest)]
        [(check) (command-check rest)]
        [(list-checkers) (command-list-checkers rest)]
+       [(indent-rules) (command-indent-rules rest)]
        [(explain) (command-explain rest)]
        [(config) (command-config rest)]
        [(fix) (command-lint (cons "--fix" rest))]

@@ -58,6 +58,11 @@
             definition-index
             definition-end
             definition-formals
+            definition-package
+            symbol-package
+            symbol-package-at
+            package-at
+            file-package
             definition-docstring
             definition-forms
             binding-forms
@@ -84,7 +89,7 @@
 ;; so that a caller holding the text can turn them into a protocol position
 ;; without walking the tree again.
 (define-record-type <definition>
-  (make-definition name node form kind scope index end formals)
+  (make-definition name node form kind scope index end formals package)
   definition?
   (name definition-name)
   (node definition-node)
@@ -93,7 +98,10 @@
   (scope definition-scope)
   (index definition-index)
   (end definition-end)
-  (formals definition-formals))
+  (formals definition-formals)
+  ;; the package the definition is written in, when the file says; `#f' when
+  ;; it does not, which is what a qualified reference is matched against
+  (package definition-package))
 
 ;;; ===== What defines a name =====
 
@@ -172,7 +180,7 @@ which is what a reference is."
     (node-atom? node)
     (case [node-atom-type node]
       [(symbol keyword)
-       (let* ((value (node-value node))
+       (let* ((value (node-name node))
               (marker (node-package-marker node))
               (bare (cond
                       [(and marker (< (string-length marker) (string-length value)))
@@ -182,6 +190,65 @@ which is what a reference is."
                       [else value])))
          bare)]
       [else #f])))
+
+(define (symbol-package node)
+  "Return the package a qualified symbol names, or @code{#f}.
+
+`two:run' and `two::run' name a symbol in package @code{two}; `run' is
+unqualified and answers @code{#f}.  An uninterned `#:run' names no package
+either, which is why it is left out."
+  (let ((marker (node-package-marker node)))
+    (and marker
+      (not (string=? marker "#:"))
+      (let ((breadth (if (string-suffix? "::" marker) 2 1)))
+        (and (> (string-length marker) breadth)
+          (substring marker 0 (- (string-length marker) breadth)))))))
+
+(define (in-package-name node)
+  "Return the package an @code{(in-package ...)} form selects, or @code{#f}."
+  (and (node-list? node)
+    (eq? (head-name node) 'in-package)
+    (let ((argument (nth-or (arguments-of node) 0)))
+      (cond
+        [(and (node-atom? argument)
+           (memq (node-atom-type argument) '(symbol keyword)))
+         (symbol-name argument)]
+        ;; `(in-package "APP")' names the package with a string designator
+        [(and (node-atom? argument) (eq? (node-atom-type argument) 'string))
+         (let ((text (node-value argument)))
+           (if (and (> (string-length text) 1)
+                 (char=? (string-ref text 0) #\"))
+             (substring text 1 (- (string-length text) 1))
+             text))]
+        [else #f]))))
+
+(define (package-at ast index)
+  "Return the Common Lisp package in effect at @var{index} in @var{ast}.
+
+A file selects its package with `in-package', and a definition or a reference
+before the first such form belongs to no package this file states.  The answer
+is what a qualified reference is matched against, so a file that says nothing
+matches only an unqualified one."
+  (let loop ((nodes ast) (current #f))
+    (if (null? nodes)
+      current
+      (let* ((node (car nodes))
+             (name (and (node-data? node)
+                     (<= (node-index node) index)
+                     (in-package-name node))))
+        (loop (cdr nodes) (or name current))))))
+
+(define (file-package ast)
+  "Return the package the file's @var{ast} selects last, or @code{#f}.
+
+A Common Lisp file states its package with `in-package'; a file with two of
+them has two, and the last is the one a bare name at the end of the file is
+in.  A file that states none answers @code{#f}, which is what makes a
+qualified reference match nothing rather than everything."
+  (let loop ((nodes ast) (current #f))
+    (if (null? nodes)
+      current
+      (loop (cdr nodes) (or (in-package-name (car nodes)) current)))))
 
 (define (bare-atom node)
   "Return @var{node} when it is an atom, or the atom a quote prefix holds.
@@ -312,7 +379,7 @@ outline that called both a function would be wrong about half the file."
      'variable]
     [else kind]))
 
-(define (definition-of-form form scope)
+(define (definition-of-form form scope package)
   "Return @var{form} as a definition scoped by @var{scope}, or @code{#f}."
   (let* ((operator (head-name form))
          (kind (and operator (form-kind operator)))
@@ -327,7 +394,8 @@ outline that called both a function would be wrong about half the file."
                            scope
                            (node-index name-node)
                            (node-end-index name-node)
-                           (form-parameters form)))))))
+                           (form-parameters form)
+                           package))))))
 
 ;;; ===== Bindings =====
 
@@ -550,7 +618,8 @@ sits in, and an editor that asked for the definition of the second `g' should
 land on the first one and not go looking in another file."
   (append-map
    (lambda (element)
-     (let ((definition (and (node-list? element) (definition-of-form element #f))))
+     (let ((definition (and (node-list? element)
+                         (definition-of-form element #f #f))))
        (if definition
          (list (make-binding (definition-node definition)
                              (definition-kind definition)
@@ -588,14 +657,17 @@ a list of three symbols, not a definition."
 
 The scope of a definition is the definition form it is written inside, or
 @code{#f} when it is one of the file's own top-level forms; that is the parent
-the outline nests under."
+the outline nests under.  A definition also carries the package in effect
+where it is written, which is what a qualified reference is matched against."
   (let ((found '()))
     (walk-forms (lambda (node ancestors)
                   (let ((scope (find (lambda (ancestor)
                                        (and (head-name ancestor)
                                          (form-kind (head-name ancestor))))
                                      ancestors)))
-                    (let ((definition (definition-of-form node scope)))
+                    (let ((definition (definition-of-form
+                                       node scope
+                                       (package-at ast (node-index node)))))
                       (when definition
                         (set! found (cons definition found))))))
                 ast)
@@ -608,17 +680,31 @@ the outline nests under."
   "Return the definitions of @var{ast}, as `parse-definitions' does."
   (parse-definitions ast))
 
-(define (definitions-by-name ast name)
-  "Return the definitions of @var{name} in @var{ast}, top level first."
+(define* (definitions-by-name ast name #:key (package #f))
+  "Return the definitions of @var{name} in @var{ast}, top level first.
+
+@var{package}, when given, keeps only the definitions written in that
+package; a qualified reference asks for one package's symbol and not another
+file's spelling of the same name."
   (filter (lambda (definition)
-            (string=? (definition-name definition) name))
+            (and (string=? (definition-name definition) name)
+              (or (not package)
+                (equal? package (definition-package definition)))))
           (parse-definitions ast)))
 
-(define (top-level-definition ast name)
-  "Return the file-level definition of @var{name}, or @code{#f}."
+(define* (top-level-definition ast name #:key (package #f) (kinds #f))
+  "Return the file-level definition of @var{name}, or @code{#f}.
+
+@var{kinds}, when given, keeps only the definitions of those kinds: a name in
+operator position names a function and a name in value position names a
+variable, and a file may have one of each."
   (let ((all (filter (lambda (definition)
                        (and (not (definition-scope definition))
-                         (string=? (definition-name definition) name)))
+                         (string=? (definition-name definition) name)
+                         (or (not package)
+                           (equal? package (definition-package definition)))
+                         (or (not kinds)
+                           (memq (definition-kind definition) kinds))))
                      (parse-definitions ast))))
     (and (pair? all) (car all))))
 
@@ -642,11 +728,25 @@ than beside it."
 
 ;;; ===== References =====
 
-(define (occurrences-of ast name)
+(define (name-in-package? ast node package)
+  "Return @code{#t} when @var{node} names a symbol of @var{package}.
+
+A qualified name states its package.  An unqualified one is in the package the
+file has selected where it is written, which is what makes `run' in package
+`one' a different name from `run' in `two'."
+  (let ((own (symbol-package node)))
+    (if own
+      (equal? own package)
+      (equal? package (package-at ast (node-index node))))))
+
+(define* (occurrences-of ast name #:key (package #f))
   "Return every symbol atom in @var{ast} called @var{name}, in source order.
 
 A quote is not entered, because `'(a b)' is a list of data; a datum comment is
-not entered either, for the reason the reader was told not to read it."
+not entered either, for the reason the reader was told not to read it.
+
+@var{package}, when given, keeps only the mentions that name @var{package}'s
+symbol: a rename of `one:run' must not rewrite a `two:run'."
   (let ((found '()))
     (define (walk node)
       (cond
@@ -658,7 +758,8 @@ not entered either, for the reason the reader was told not to read it."
            (when (and child (not (quoted? node))) (walk child)))]
         [(node-atom? node)
          (when (and (eq? (node-atom-type node) 'symbol)
-                 (string=? (node-value node) name))
+                 (string=? (or (symbol-name node) "") name)
+                 (or (not package) (name-in-package? ast node package)))
            (set! found (cons node found)))]
         [(node-list? node)
          (for-each walk (node-children node))]
@@ -695,13 +796,39 @@ not entered either, for the reason the reader was told not to read it."
        (descend (car nodes) '())]
       [else (loop (cdr nodes))])))
 
+(define (symbol-at-node node)
+  "Return the symbol @var{node} is or names through a function quote, else #f.
+
+@code{#'name} names the atom under its prefix; @code{#'(lambda ...)} names
+nothing."
+  (let ((atom (cond
+                [(and node (node-atom? node)) node]
+                [(and node (node-prefix? node)
+                   (equal? (node-token node) "#'"))
+                 (let ((child (node-child node)))
+                   (and child (node-atom? child) child))]
+                [else #f])))
+    (and atom (eq? (node-atom-type atom) 'symbol) atom)))
+
+(define (operator-at? node ancestors)
+  "Return @code{#t} when @var{node} is the operator of the form around it.
+
+A name in operator position names a function or a macro; the same spelling in
+value position names a variable, and Common Lisp keeps the two in different
+namespaces."
+  (and (pair? ancestors)
+    (let ((parent (car ancestors)))
+      (and (node-list? parent) (eq? (node-head parent) node)))))
+
 (define (symbol-node-at ast index)
-  "Return the symbol atom at @var{index}, or @code{#f}."
+  "Return the symbol atom at @var{index}, or @code{#f}.
+
+A name written @code{#'name} is the name: the prefix says how it is used, not
+what it is called, so the atom under the prefix is the symbol the index is in.
+@code{#'(lambda ...)} still answers @code{#f}, because there is no name under
+the cursor there."
   (call-with-values (lambda () (node-path-at ast index))
-    (lambda (node ancestors)
-      (and node (node-atom? node)
-        (eq? (node-atom-type node) 'symbol)
-        node))))
+    (lambda (node ancestors) (symbol-at-node node))))
 
 (define (binding-definition binding scope)
   "Return @var{binding} as a definition located where it is written."
@@ -712,7 +839,8 @@ not entered either, for the reason the reader was told not to read it."
                    scope
                    (node-index (binding-node binding))
                    (node-end-index (binding-node binding))
-                   '()))
+                   '()
+                   #f))
 
 (define (resolve-in-scope ancestors name index)
   "Return the binding of @var{name} that @var{index} is inside, or @code{#f}."
@@ -733,6 +861,14 @@ not entered either, for the reason the reader was told not to read it."
   "Return the name the symbol at @var{index} has, or @code{#f}."
   (let ((node (symbol-node-at ast index)))
     (and node (symbol-name node))))
+
+(define (symbol-package-at ast index)
+  "Return the package the symbol at @var{index} names, or @code{#f}.
+
+An unqualified name answers @code{#f}: it does not state a package, and the
+file's own `in-package' is what a definition is matched by."
+  (let ((node (symbol-node-at ast index)))
+    (and node (symbol-package node))))
 
 (define (self-binding ancestors node)
   "Return the binding @var{node} names, and the form that introduces it.
@@ -758,17 +894,33 @@ took the nearest list for the scope would search the argument list and stop."
 The name itself first, then lexical scope, then the file's own definitions: a
 parameter or a `let' variable is nearer than a definition of the same name,
 and a reference to a function defined later in the file is still a reference
-to it."
-  (let ((node (symbol-node-at ast index)))
-    (and node
-      (let ((name (symbol-name node)))
-        (call-with-values (lambda () (node-path-at ast index))
-          (lambda (cursor ancestors)
-            (let ((self (self-binding ancestors node)))
-              (cond
-                [self (binding-definition (car self) (cdr self))]
-                [else (or (resolve-in-scope ancestors name index)
-                        (top-level-definition ast name))]))))))))
+to it.
+
+A qualified name names one package's symbol, so it never answers with a
+binding and only with the definition written in that package.  In operator
+position the name is a function or a macro; in value position it is a variable
+or a constant, which is what keeps `(defvar thing ...)' and `(defun thing ...)'
+apart the way Common Lisp does."
+  (call-with-values (lambda () (node-path-at ast index))
+    (lambda (node ancestors)
+      (let ((atom (symbol-at-node node)))
+        (and atom
+          (let* ((name (symbol-name atom))
+                 (package (symbol-package atom))
+                 (kinds (if (operator-at? atom ancestors)
+                          '(function macro method alias)
+                          '(variable constant))))
+            (cond
+              [package
+                (or (top-level-definition ast name #:package package #:kinds kinds)
+                  (top-level-definition ast name #:package package))]
+              [else
+                (let ((self (self-binding ancestors atom)))
+                  (cond
+                    [self (binding-definition (car self) (cdr self))]
+                    [else (or (resolve-in-scope ancestors name index)
+                            (top-level-definition ast name #:kinds kinds)
+                            (top-level-definition ast name))]))])))))))
 
 ;;; ===== What an editor calls a symbol =====
 

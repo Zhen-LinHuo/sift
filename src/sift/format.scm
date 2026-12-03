@@ -177,6 +177,12 @@ Common Lisp have no such convention, so they keep whatever the author wrote."
     (gexp . 2) (ungexp . 2) (ungexp-splicing . 2)
     (modify-phases . 2) (add-before . 2) (add-after . 2)
     (replace . 2) (delete . 2) (substitute* . 2)
+    ;; the rest of the forms Guix's .dir-locals.el gives a
+    ;; `scheme-indent-function' property, so a Guix file indents the way
+    ;; `guix style' and Emacs do
+    (modify-inputs . 2) (substitute-keyword-arguments . 2)
+    (call-with-prompt . 2) (call-with-port . 2) (test-eq . 2)
+    (with-fluids . 2) (match-record . 2)
     (with-imported-modules . 2) (with-extensions . 2)
     (let . 2) (let* . 2) (letrec . 2) (letrec* . 2) (let-values . 2)
     (let*-values . 2) (let-syntax . 2) (letrec-syntax . 2)
@@ -288,6 +294,7 @@ Common Lisp have no such convention, so they keep whatever the author wrote."
 (define cl-indent-rules
   '((defun . 2) (defmacro . 2) (defmethod . 2) (defgeneric . 2)
     (defclass . 2) (defpackage . 2) (defstruct . 2) (define-condition . 2)
+    (deftype . 2) (define-setf-expander . 2)
     (defparameter . 2) (defvar . 2) (defconstant . 2) (defsetf . 2)
     (define-symbol-macro . 2)
     (let . 2) (let* . 2) (flet . 2) (labels . 2) (macrolet . 2)
@@ -305,6 +312,7 @@ Common Lisp have no such convention, so they keep whatever the author wrote."
     (handler-bind . 2) (restart-case . 2) (restart-bind . 2)
     (ignore-errors . 2)
     (when . 2) (unless . 2) (if . 2) (and . 2) (or . 2)
+    (progv . 2) (print-unreadable-object . 2)
     (lambda . 2) (function . 2) (quote . 2)
     (push . 2) (pushnew . 2) (incf . 2) (decf . 2) (assert . 2)
     (check-type . 2) (eval-when . 2) (locally . 2) (declaim . 2)
@@ -380,32 +388,51 @@ written across several lines."
 ;;; ===== Rendering context =====
 
 (define-record-type <ctx>
-  (%make-ctx dialect style indent-width top? alignment marks brackets rules
-             blank-lines)
+  (%make-ctx dialect style indent-width indent-char top? alignment marks
+             brackets rules local-rules blank-lines)
   ctx?
   (dialect ctx-dialect)
   (style ctx-style)
   (indent-width ctx-indent-width)
+  (indent-char ctx-indent-char) ; space or tab
   (top? ctx-top?) ; #t while rendering top-level nodes
   (alignment ctx-alignment) ; alist of comment index -> column
   (marks ctx-marks) ; mutable box of measurement triples
   (brackets ctx-brackets) ; square, parens or preserve
   (rules ctx-rules) ; the project's own (symbol . columns) rules
+  (local-rules ctx-local-rules) ; rules the buffer's own macros declare
   (blank-lines ctx-blank-lines)) ; preserve or one
 
 (define* (make-ctx #:key (dialect 'scheme) (style 'community)
-                   (indent-width 2) (alignment '()) (marks #f) (brackets #f)
-                   (rules '()) (blank-lines 'preserve))
-  (%make-ctx dialect style indent-width #t alignment
+                   (indent-width 2) (indent-char 'space)
+                   (alignment '()) (marks #f) (brackets #f)
+                   (rules '()) (local-rules '()) (blank-lines 'preserve))
+  (%make-ctx dialect style indent-width indent-char #t alignment
              (or marks (cons '() '()))
              (or brackets (default-brackets dialect))
-             rules
+             rules local-rules
              (or blank-lines default-blank-lines)))
 
 (define (ctx-inside ctx)
   (%make-ctx (ctx-dialect ctx) (ctx-style ctx) (ctx-indent-width ctx)
-             #f (ctx-alignment ctx) (ctx-marks ctx) (ctx-brackets ctx)
-             (ctx-rules ctx) (ctx-blank-lines ctx)))
+             (ctx-indent-char ctx) #f (ctx-alignment ctx) (ctx-marks ctx)
+             (ctx-brackets ctx) (ctx-rules ctx) (ctx-local-rules ctx)
+             (ctx-blank-lines ctx)))
+
+(define (emit-indent! out n ctx)
+  "Write @var{n} columns of indentation in the character @var{ctx} asks for.
+
+A tab moves to the next multiple of eight, which is the stop every Lisp file
+that uses tabs is written with, so leading indentation is whole tabs and then
+spaces for the remainder.  Nothing but leading indentation is a tab: aligning
+an inline comment with one would make its column depend on the reader's tab
+width."
+  (if (eq? (ctx-indent-char ctx) 'tab)
+    (let ((tabs (quotient n 8))
+          (spaces (remainder n 8)))
+      (when (> tabs 0) (emit! out (make-string tabs #\tab)))
+      (emit-spaces! out spaces))
+    (emit-spaces! out n)))
 
 (define (ctx-rule ctx head-name)
   "Return the project's own rule for @var{head-name}, or @code{#f}.
@@ -484,7 +511,7 @@ call around the subject."
             [(node-inline? node)
              (when (> pending 0)
                (emit-newlines! out (min pending (newline-cap ctx)))
-               (emit-spaces! out indent))
+               (emit-indent! out indent ctx))
              (when seen
                (let ((target (alignment-column ctx node)))
                  (if (and target (> target (out-column out)))
@@ -504,11 +531,11 @@ call around the subject."
                                    (if separate?
                                      2
                                      (min (max pending 1) (newline-cap ctx))))
-                   (emit-spaces! out indent)]
+                   (emit-indent! out indent ctx)]
                   [seen
                     ;; A standalone comment has to start a line of its own.
                     (emit-newlines! out (if separate? 2 1))
-                    (emit-spaces! out indent)]))
+                    (emit-indent! out indent ctx)]))
               (emit! out (node-value node))
               (loop tail 0 #t node position)])]
 
@@ -529,7 +556,7 @@ call around the subject."
                [(> pending 0)
                 (emit-newlines! out
                                 (if separate? 2 (min pending (newline-cap ctx))))
-                (emit-spaces! out indent)]
+                (emit-indent! out indent ctx)]
                [separate? (emit-newlines! out 2)]
                [seen (emit-spaces! out 1)]))
            (render-node node out ctx
@@ -724,7 +751,7 @@ A vector is never a clause list, whatever its first element is called: the
      ;; opener -- immediately after the last element, never after a blank
      ;; line.
      (emit! out "\n")
-     (emit-spaces! out open-column)
+     (emit-indent! out open-column ctx)
      (emit! out close)]
     [(eq? (ctx-style ctx) 'dangling)
      (emit! out close)]
@@ -735,8 +762,9 @@ A vector is never a clause list, whatever its first element is called: the
       (let ((last (last-written-child (node-children node))))
         (when (and last (node-comment? last))
           (emit! out "\n")
-          (emit-spaces! out (list-indent node open-column ctx
-                                         (and clause-style #t)))))
+          (emit-indent! out (list-indent node open-column ctx
+                                         (and clause-style #t))
+                        ctx)))
       (emit! out close)]))
 
 (define (last-written-child children)
@@ -746,6 +774,104 @@ A vector is never a clause list, whatever its first element is called: the
           [else (car rest)])))
 
 ;;; ===== Indentation =====
+
+(define (definition-like-form? node name)
+  "Return @code{#t} when @var{node}, headed by @var{name}, reads like a body form.
+
+Emacs's `common-lisp-indent-function' and `lisp-indent-function' fall back to
+definition indentation for a `def*' or `with-*' name they do not know, and a
+project's own macro is usually one of the two.  The generic rule would line
+its body up under the first argument, which is a column that moves with the
+name.
+
+The shape is checked as well as the name: a cond clause that holds the list of
+symbols `(defun defmacro ...)' is headed by `defun' but is not a definition,
+and indenting it like one would move a data list that a reader wrote."
+  (let* ((text (and name (symbol->string name)))
+         (elements (and (node-list? node) (node-elements node)))
+         (second (and (pair? elements) (pair? (cdr elements))
+                   (cadr elements)))
+         (third (and (pair? elements) (pair? (cdr elements))
+                  (pair? (cddr elements))
+                  (caddr elements))))
+    (and text elements
+      (cond
+        [(string-prefix? "with-" text) (node-list? second)]
+        [(and (> (string-length text) 3) (string-prefix? "def" text))
+         (or (node-list? second) (node-list? third))]
+        [else #f]))))
+
+(define (macro-formals node)
+  "Return the name and modelist of a macro-defining @var{node}, or #f.
+
+`(defmacro with-lock ((m) &body body) ...)' keeps the name in its second
+element and the lambda list in its third; `define-syntax' and its relatives
+are left out because their clauses are not a lambda list."
+  (let ((elements (and (node-list? node) (node-elements node))))
+    (and (memq (node-head-name node) '(defmacro cl-defmacro defmacro*))
+      (pair? elements) (pair? (cdr elements))
+      (node-atom? (cadr elements))
+      (pair? (cddr elements)) (node-list? (caddr elements))
+      (cons (node-name (cadr elements)) (caddr elements)))))
+
+(define (declare-indent node)
+  "Return the `(declare (indent ...))' specification in @var{node}, or #f.
+
+Emacs reads `(indent N)' and `(indent defun)' in a macro's own `declare' and
+indents its calls with them; this is the same property, read from the source
+sift already has."
+  (let ((found #f))
+    (let walk ((candidate node))
+      (when (node-list? candidate)
+        (if (eq? (node-head-name candidate) 'declare)
+          (for-each
+           (lambda (clause)
+             (when (and (node-list? clause)
+                     (eq? (node-head-name clause) 'indent)
+                     (pair? (form-arguments clause)))
+               (set! found (car (form-arguments clause)))))
+           (form-arguments candidate))
+          (for-each walk (node-elements candidate)))))
+    found))
+
+(define (spec-of-declaration spec)
+  "Turn an `(indent ...)' @var{spec} into a sift rule."
+  (cond
+    [(not spec) #f]
+    [(and (node-atom? spec) (eq? (node-atom-type spec) 'number))
+     (let ((n (string->number (node-value spec))))
+       (if (and n (zero? n)) 'align 'body))]
+    [(and (node-atom? spec) (eq? (node-name spec) "defun")) 'body]
+    [else #f]))
+
+(define (local-indent-rules ast dialect)
+  "Return the indentation rules the macros in @var{ast} declare for themselves.
+
+A `defmacro' in the buffer says how its calls read: a `&body' parameter is a
+body, a `&rest' is a list of arguments, and an Elisp `(declare (indent ...))'
+says it outright.  These rules are checked after the built-in table, so a
+form the table knows keeps the table's answer."
+  (let ((rules '()))
+    (for-each
+     (lambda (node)
+       (let ((formals (macro-formals node)))
+         (when formals
+           (let* ((name (string->symbol (car formals)))
+                  (markers (map (lambda (element)
+                                  (and (node-atom? element)
+                                    (node-name element)))
+                                (node-elements (cdr formals))))
+                  (declared (and (eq? dialect 'elisp)
+                              (spec-of-declaration
+                               (declare-indent node))))
+                  (spec (or declared
+                          (cond
+                            [(member "&body" markers) 'body]
+                            [(member "&rest" markers) 'align]
+                            [else 'body]))))
+             (set! rules (acons name spec rules))))))
+     (filter node-list? ast))
+    (reverse rules)))
 
 (define* (list-indent node open-column ctx #:optional (clause? #f))
   "Return the column a child of @var{node} starts at when it starts a line.
@@ -767,9 +893,17 @@ the first element names a condition and what follows is a body."
        (+ open-column open-width)]
       [else
         (let ((rule (or (ctx-rule ctx head-name)
-                      (indent-rule (ctx-dialect ctx) head-name width))))
+                      (indent-rule (ctx-dialect ctx) head-name width)
+                      (let ((entry (assq head-name (ctx-local-rules ctx))))
+                        (and entry (cdr entry))))))
           (cond
             [(eq? rule 'data) (+ open-column open-width)]
+            [(eq? rule 'body) (+ open-column width)]
+            [(eq? rule 'align)
+             (if (and (head-on-open-line? node)
+                   (first-argument-on-head-line? node))
+               (alignment-column-for node open-column)
+               (+ open-column open-width))]
             [(eq? rule 'clauses)
              ;; A clause list belongs to its form the way a data list belongs
              ;; to its opener: when the first clause is on the head line the
@@ -799,15 +933,18 @@ the first element names a condition and what follows is a body."
               ;;         second)
               ;;
               ;; and a call with keyword arguments gets the same alignment
-              ;; without a rule of its own.
-              (if (and (head-on-open-line? node)
-                    (first-argument-on-head-line? node))
-                (alignment-column-for node open-column)
+              ;; without a rule of its own.  A name that reads like a
+              ;; definition is the exception: its body goes two columns in.
+              (cond
+                [(definition-like-form? node head-name) (+ open-column width)]
+                [(and (head-on-open-line? node)
+                   (first-argument-on-head-line? node))
+                 (alignment-column-for node open-column)]
                 ;; With nothing but the operator on its line there is
                 ;; nothing to line up under, so the rest of the form goes one
                 ;; column in from the opener: the position Emacs's own
                 ;; indentation gives it.
-                (+ open-column open-width))]))])))
+                [else (+ open-column open-width)])]))])))
 
 (define (alignment-column-for node open-column)
   "Return the column of the first argument of @var{node}.
@@ -1054,35 +1191,45 @@ move, and a form that is not one stays where it is."
   "Render @var{ast}, returning the text and the inline-comment measurements."
   (let* ((out (make-out))
          (top (%make-ctx (ctx-dialect ctx) (ctx-style ctx)
-                         (ctx-indent-width ctx) #t (ctx-alignment ctx)
+                         (ctx-indent-width ctx) (ctx-indent-char ctx)
+                         #t (ctx-alignment ctx)
                          (ctx-marks ctx) (ctx-brackets ctx) (ctx-rules ctx)
+                         (ctx-local-rules ctx)
                          (ctx-blank-lines ctx))))
     (render-sequence ast 0 out top)
     (values (out-text out) (reverse (cdr (ctx-marks top))))))
 
 (define* (format-ast ast #:key (dialect 'scheme) (style 'community)
-                     (indent-width 2) (comment-align #f) (brackets #f)
-                     (indent-rules '()) (blank-lines 'preserve) (sort #f))
+                     (indent-width 2) (indent-char 'space) (comment-align #f)
+                     (brackets #f) (indent-rules '()) (blank-lines 'preserve)
+                     (sort #f))
   "Render @var{ast} as source text.
 
 @var{sort} puts the file's top-level definitions in alphabetical order first;
 it is off by default and the caller has to ask, because it changes text a
-reader did not point at.
+reader did not point at.  @var{indent-char} is `space' or `tab': a tab-indented
+tree can be formatted without the whole file becoming a diff.
 
 The result is deterministic: nothing here depends on a hash table's order or
 on any state outside the arguments."
   (let* ((ast (if sort (sort-top-level ast) ast))
          (base (make-ctx #:dialect dialect #:style style
-                         #:indent-width indent-width #:brackets brackets
-                         #:rules indent-rules #:blank-lines blank-lines)))
+                         #:indent-width indent-width
+                         #:indent-char indent-char
+                         #:brackets brackets
+                         #:rules indent-rules
+                         #:local-rules (local-indent-rules ast dialect)
+                         #:blank-lines blank-lines)))
     (if comment-align
       (call-with-values
         (lambda () (render-document ast base))
         (lambda (text marks)
           (let* ((table (compute-alignment marks))
-                 (aligned (%make-ctx dialect style indent-width #t table
+                 (aligned (%make-ctx dialect style indent-width indent-char #t
+                                     table
                                      (cons '() '()) (ctx-brackets base)
-                                     (ctx-rules base) (ctx-blank-lines base))))
+                                     (ctx-rules base) (ctx-local-rules base)
+                                     (ctx-blank-lines base))))
             (call-with-values
               (lambda () (render-document ast aligned))
               (lambda (aligned-text ignored) aligned-text)))))
@@ -1092,7 +1239,8 @@ on any state outside the arguments."
 ;;; ===== Entry points =====
 
 (define* (format-source source #:key (dialect 'scheme) (file #f)
-                        (style 'community) (indent #f) (comment-align #f)
+                        (style 'community) (indent #f) (indent-char 'space)
+                        (comment-align #f)
                         (line-length #f) (force #f) (brackets #f)
                         (indent-rules '()) (blank-lines 'preserve) (sort #f))
   "Format @var{source}, returning two values: the text and the parse errors.
@@ -1104,6 +1252,7 @@ caller decides whether an error is fatal (see @code{format/file})."
     (lambda (ast errors)
       (values (format-ast ast #:dialect dialect #:style style
                           #:indent-width (or indent (default-indent dialect))
+                          #:indent-char indent-char
                           #:comment-align comment-align
                           #:brackets brackets
                           #:indent-rules indent-rules
@@ -1112,19 +1261,22 @@ caller decides whether an error is fatal (see @code{format/file})."
               errors))))
 
 (define* (format-string source #:key (dialect 'scheme) (style 'community)
-                        (indent 2) (comment-align #f) (brackets #f)
+                        (indent 2) (indent-char 'space) (comment-align #f)
+                        (brackets #f)
                         (indent-rules '()) (blank-lines 'preserve) (sort #f))
   "Format @var{source} and return just the text."
   (call-with-values
     (lambda () (read-source #:source source #:dialect dialect))
     (lambda (ast errors)
       (format-ast ast #:dialect dialect #:style style
-                  #:indent-width indent #:comment-align comment-align
+                  #:indent-width indent #:indent-char indent-char
+                  #:comment-align comment-align
                   #:brackets brackets #:indent-rules indent-rules
                   #:blank-lines blank-lines #:sort sort))))
 
 (define* (format/file path #:key (dialect #f) (style 'community) (indent 2)
-                      (comment-align #f) (force #f) (brackets #f)
+                      (indent-char 'space) (comment-align #f) (force #f)
+                      (brackets #f)
                       (indent-rules '()) (blank-lines 'preserve) (sort #f))
   "Format the file at @var{path}, returning the text and the parse errors.
 
@@ -1134,20 +1286,22 @@ The dialect is detected from @var{path} when @var{dialect} is @code{#f}."
                      (detect-dialect #:file path #:source source)
                      'scheme)))
     (format-source source #:dialect dialect* #:file path #:style style
-                   #:indent indent #:comment-align comment-align
+                   #:indent indent #:indent-char indent-char
+                   #:comment-align comment-align
                    #:force force #:brackets brackets #:indent-rules indent-rules
                    #:blank-lines blank-lines #:sort sort)))
 
 (define* (format-check source #:key (dialect 'scheme) (style 'community)
-                       (indent 2) (comment-align #f) (brackets #f)
-                       (blank-lines 'preserve))
+                       (indent 2) (indent-char 'space) (comment-align #f)
+                       (brackets #f) (blank-lines 'preserve))
   "Return @code{#t} when formatting @var{source} would change it.
 
 This is what `sift check' asks: not \"is the file ugly?\" but \"would running
 the formatter change a single byte?\"."
   (call-with-values
     (lambda () (format-source source #:dialect dialect #:style style
-                              #:indent indent #:comment-align comment-align
+                              #:indent indent #:indent-char indent-char
+                              #:comment-align comment-align
                               #:blank-lines blank-lines))
     (lambda (formatted errors)
       (not (string=? formatted source)))))

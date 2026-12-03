@@ -49,45 +49,45 @@
 
     (test "a library the project declares is found"
       (with-temp-directory
-       (lambda (directory)
-         (write-project directory)
-         (assert-equal #:expect '()
-           #:got (findings (string-append directory "/uses.scm"))))))
+        (lambda (directory)
+          (write-project directory)
+          (assert-equal #:expect '()
+            #:got (findings (string-append directory "/uses.scm"))))))
 
     (test "an import of a library no file declares is reported"
       (with-temp-directory
-       (lambda (directory)
-         (write-project directory)
-         (assert-equal #:expect '((1 23))
-           #:got (findings (string-append directory "/missing.scm"))))))
+        (lambda (directory)
+          (write-project directory)
+          (assert-equal #:expect '((1 23))
+            #:got (findings (string-append directory "/missing.scm"))))))
 
     (test "a library the file declares itself is found"
       (with-temp-directory
-       (lambda (directory)
-         (write-project directory)
-         (let ((path (string-append directory "/self.scm")))
-           (spit path
-                 "(define-library (my lib)\n  (export run)\n  (import (scheme base) (my lib))\n  (define (run) 1))\n")
-           (assert-equal #:expect '() #:got (findings path))))))
+        (lambda (directory)
+          (write-project directory)
+          (let ((path (string-append directory "/self.scm")))
+            (spit path
+                  "(define-library (my lib)\n  (export run)\n  (import (scheme base) (my lib))\n  (define (run) 1))\n")
+            (assert-equal #:expect '() #:got (findings path))))))
 
     (test "a project that declares no library is not judged"
       (with-temp-directory
-       (lambda (directory)
-         (let ((path (string-append directory "/plain.scm")))
-           (spit path "(import (somewhere else))\n(display 1)\n")
-           (assert-equal #:expect '() #:got (findings path))))))
+        (lambda (directory)
+          (let ((path (string-append directory "/plain.scm")))
+            (spit path "(import (somewhere else))\n(display 1)\n")
+            (assert-equal #:expect '() #:got (findings path))))))
 
     (test "a standard library is never reported missing"
       (with-temp-directory
-       (lambda (directory)
-         (write-project directory)
-         (let ((path (string-append directory "/stdlib.scm")))
-           (spit path "(import (scheme base) (srfi 1) (rnrs) (ice-9 match))\n(display 1)\n")
-           (assert-equal #:expect '() #:got (findings path))))))
+        (lambda (directory)
+          (write-project directory)
+          (let ((path (string-append directory "/stdlib.scm")))
+            (spit path "(import (scheme base) (srfi 1) (rnrs) (ice-9 match))\n(display 1)\n")
+            (assert-equal #:expect '() #:got (findings path))))))
 
     (test "a library imported where nothing it exports is used is reported"
       (with-temp-directory
-       (lambda (directory)
-         (write-project directory)
-         (assert-equal #:expect '((1 23))
-           #:got (findings (string-append directory "/ignores.scm"))))))))
+        (lambda (directory)
+          (write-project directory)
+          (assert-equal #:expect '((1 23))
+            #:got (findings (string-append directory "/ignores.scm"))))))))

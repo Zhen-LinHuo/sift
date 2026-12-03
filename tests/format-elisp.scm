@@ -166,6 +166,27 @@
        #:got (format-string "(defcustom x\n  '(\n        insert-tab))"
                             #:dialect 'elisp)))
 
+    (test "a macro's declare says how its calls indent"
+      ;; Emacs reads `(declare (indent 1))' from the macro's own definition;
+      ;; sift reads the same form from the buffer.
+      (assert-same-text
+       #:expect "(defmacro my-thing (x)\n  (declare (indent 1))\n  `(list ,x))\n\n(my-thing foo\n  (a))\n"
+       #:got (format-string
+              "(defmacro my-thing (x)\n(declare (indent 1))\n`(list ,x))\n\n(my-thing foo\n(a))\n"
+              #:dialect 'elisp))
+      (assert-same-text
+       #:expect "(defmacro my-align (x)\n  (declare (indent 0))\n  `(list ,x))\n\n(my-align foo\n          (a))\n"
+       #:got (format-string
+              "(defmacro my-align (x)\n(declare (indent 0))\n`(list ,x))\n\n(my-align foo\n(a))\n"
+              #:dialect 'elisp)))
+
+    (test "a macro with only &rest aligns its arguments"
+      (assert-same-text
+       #:expect "(defmacro collect-all (x &rest items)\n  (list x items))\n\n(collect-all foo\n             (a))\n"
+       #:got (format-string
+              "(defmacro collect-all (x &rest items)\n(list x items))\n\n(collect-all foo\n(a))\n"
+              #:dialect 'elisp)))
+
     (test "formatting Emacs Lisp is idempotent"
       (assert-idempotent #:source "(defun f (x)\n  \"Doc.\"\n  (list x))\n"
                          #:dialect 'elisp))))

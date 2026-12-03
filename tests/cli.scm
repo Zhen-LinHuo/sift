@@ -67,26 +67,26 @@ has exactly one of, which is a question `assert-contains' cannot ask."
 
      (test "format --write rewrites the file in place"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/messy.scm")))
-            (spit path "(define (f x)\n(+ x 1))\n")
-            (let ((result (run-sift (list "format" "--write" path))))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text
-               #:expect "(define (f x)\n  (+ x 1))\n"
-               #:got (slurp path)))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/messy.scm")))
+             (spit path "(define (f x)\n(+ x 1))\n")
+             (let ((result (run-sift (list "format" "--write" path))))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text
+                #:expect "(define (f x)\n  (+ x 1))\n"
+                #:got (slurp path)))))))
 
      (test "format --write --sort puts the definitions in order"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/out-of-order.scm")))
-            (spit path "(define (zeta) 1)\n\n(define (alpha) 2)\n")
-            (let ((result (run-sift (list "format" "--write"
-                                          "--alphabetical-sort" path))))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text
-               #:expect "(define (alpha) 2)\n\n(define (zeta) 1)\n"
-               #:got (slurp path)))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/out-of-order.scm")))
+             (spit path "(define (zeta) 1)\n\n(define (alpha) 2)\n")
+             (let ((result (run-sift (list "format" "--write"
+                                           "--alphabetical-sort" path))))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text
+                #:expect "(define (alpha) 2)\n\n(define (zeta) 1)\n"
+                #:got (slurp path)))))))
 
      (test "--sort without --write is a usage error"
        (let ((result (run-sift '("format" "--sort"
@@ -139,6 +139,21 @@ has exactly one of, which is a question `assert-contains' cannot ask."
        (let ((result (run-sift '("explain" "if-without-else"))))
          (assert-contains #:expect (cadr result) #:got "SIFT012")))
 
+     (test "indent-rules prints the dialect's table"
+       (let ((result (run-sift '("indent-rules" "--dialect=scheme"))))
+         (assert-status #:expect 0 #:got result)
+         (assert-contains #:expect (cadr result) #:got "if 2")))
+
+     (test "indent-rules --emacs emits the properties that make Emacs agree"
+       (let ((result (run-sift '("indent-rules" "--emacs"))))
+         (assert-status #:expect 0 #:got result)
+         (assert-contains #:expect (cadr result)
+           #:got "(put 'if 'scheme-indent-function 1)"))
+       (let ((result (run-sift '("indent-rules" "--emacs" "--dialect=cl"))))
+         (assert-status #:expect 0 #:got result)
+         (assert-contains #:expect (cadr result)
+           #:got "(put 'if 'common-lisp-indent-function 1)")))
+
      (test "lint --checker runs only the checker it names"
        (let* ((result (run-sift '("lint" "--format=json" "--checker=line-length"
                                   "tests/fixtures/lint/dirty.scm")))
@@ -154,13 +169,13 @@ has exactly one of, which is a question `assert-contains' cannot ask."
 
      (test "lint --fix rewrites the file and reports what is left"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/dirty.scm")))
-            (spit path "(if (ready?) (go))   \n")
-            (let ((result (run-sift (list "lint" "--fix" path))))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text #:expect "(when (ready?) (go))\n"
-                                #:got (slurp path)))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/dirty.scm")))
+             (spit path "(if (ready?) (go))   \n")
+             (let ((result (run-sift (list "lint" "--fix" path))))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text #:expect "(when (ready?) (go))\n"
+                                 #:got (slurp path)))))))
 
      (test "format --diff prints a patch and exits 1"
        (let ((result (run-sift '("format" "--diff"
@@ -182,12 +197,12 @@ has exactly one of, which is a question `assert-contains' cannot ask."
 
      (test "fix is lint --fix"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/fixme.scm")))
-            (spit path "(if (ready?) (go))   \n")
-            (let ((result (run-sift (list "fix" path))))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text #:expect "(when (ready?) (go))\n" #:got (slurp path)))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/fixme.scm")))
+             (spit path "(if (ready?) (go))   \n")
+             (let ((result (run-sift (list "fix" path))))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text #:expect "(when (ready?) (go))\n" #:got (slurp path)))))))
 
      (test "lint --fix --stdin prints the fixed source to stdout"
        (let ((result (run-sift '("lint" "--fix" "--stdin" "--dialect=scheme")
@@ -197,53 +212,53 @@ has exactly one of, which is a question `assert-contains' cannot ask."
 
      (test "fix sorts imports by default"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/imports.scm")))
-            (spit path "(import (srfi 1) (scheme base))\n(display 1)\n")
-            (let ((result (run-sift (list "fix" path))))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text #:expect "(import (scheme base) (srfi 1))\n(display 1)\n"
-                                #:got (slurp path)))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/imports.scm")))
+             (spit path "(import (srfi 1) (scheme base))\n(display 1)\n")
+             (let ((result (run-sift (list "fix" path))))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text #:expect "(import (scheme base) (srfi 1))\n(display 1)\n"
+                                 #:got (slurp path)))))))
 
      (test "fix sorts the use-module clauses of a define-module"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/module.scm")))
-            (spit path (string-append
-                        "(define-module (app util)\n"
-                        "  #:use-module (srfi srfi-1)\n"
-                        "  #:use-module (ice-9 format)\n"
-                        "  #:export (f))\n"))
-            (let ((result (run-sift (list "fix" path))))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text
-               #:expect (string-append
+         (lambda (directory)
+           (let ((path (string-append directory "/module.scm")))
+             (spit path (string-append
                          "(define-module (app util)\n"
-                         "  #:use-module (ice-9 format)\n"
                          "  #:use-module (srfi srfi-1)\n"
-                         "  #:export (f))\n")
-               #:got (slurp path)))))))
+                         "  #:use-module (ice-9 format)\n"
+                         "  #:export (f))\n"))
+             (let ((result (run-sift (list "fix" path))))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text
+                #:expect (string-append
+                          "(define-module (app util)\n"
+                          "  #:use-module (ice-9 format)\n"
+                          "  #:use-module (srfi srfi-1)\n"
+                          "  #:export (f))\n")
+                #:got (slurp path)))))))
 
      (test "fix removes an unused import by default"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/imports.scm")))
-            (spit path "(import (scheme base) (only (srfi 1) car))\n(display 1)\n")
-            (let ((result (run-sift (list "fix" path))))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text #:expect "(import (scheme base))\n(display 1)\n"
-                                #:got (slurp path)))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/imports.scm")))
+             (spit path "(import (scheme base) (only (srfi 1) car))\n(display 1)\n")
+             (let ((result (run-sift (list "fix" path))))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text #:expect "(import (scheme base))\n(display 1)\n"
+                                 #:got (slurp path)))))))
 
      (test "a project can turn import sorting off"
        (with-temp-directory
-        (lambda (directory)
-          (spit (string-append directory "/sift.yaml") "sort-imports: false\n")
-          (let ((path (string-append directory "/imports.scm")))
-            (spit path "(import (srfi 1) (scheme base))\n(display 1)\n")
-            (let ((result (run-sift (list "fix" path) #:directory directory)))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text #:expect "(import (srfi 1) (scheme base))\n(display 1)\n"
-                                #:got (slurp path)))))))
+         (lambda (directory)
+           (spit (string-append directory "/sift.yaml") "sort-imports: false\n")
+           (let ((path (string-append directory "/imports.scm")))
+             (spit path "(import (srfi 1) (scheme base))\n(display 1)\n")
+             (let ((result (run-sift (list "fix" path) #:directory directory)))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text #:expect "(import (srfi 1) (scheme base))\n(display 1)\n"
+                                 #:got (slurp path)))))))
 
      (test "--label names the source in diagnostics"
        (let ((result (run-sift '("lint" "--stdin" "--dialect=scheme"
@@ -271,6 +286,7 @@ has exactly one of, which is a question `assert-contains' cannot ask."
                        ("--style" . "community")
                        ("--line-length" . "90")
                        ("--indent" . "4")
+                       ("--indent-char" . "tab")
                        ("--brackets" . "square")
                        ("--label" . "spelled.scm")))
               (source "(define (f x)\n(+ x 1))\n")
@@ -306,22 +322,37 @@ has exactly one of, which is a question `assert-contains' cannot ask."
          (assert-same-text #:expect "(define (f x)\n  (+ x 1))\n"
                            #:got (cadr result))))
 
+     (test "--indent-char tab writes a tab at eight columns"
+       (let ((result (run-sift '("format" "--stdin" "--dialect=scheme"
+                                 "--indent-char=tab")
+                               #:stdin "(define (f)\n (let ((a 1))\n (let ((b 2))\n (when a\n (list a b)))))\n")))
+         (assert-status #:expect 0 #:got result)
+         (assert-same-text
+          #:expect "(define (f)\n  (let ((a 1))\n    (let ((b 2))\n      (when a\n\t(list a b)))))\n"
+          #:got (cadr result))))
+
+     (test "an unknown indentation character is a usage error"
+       (let ((result (run-sift '("format" "--indent-char=dot"
+                                 "tests/fixtures/lint/clean.scm"))))
+         (assert-status #:expect 2 #:got result)
+         (assert-contains #:expect (caddr result) #:got "unknown indentation character")))
+
      (test "a parse error is a refusal, with status 2"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/broken.scm")))
-            (spit path "(define (f x)\n  (a b\n")
-            (let ((result (run-sift (list "format" path))))
-              (assert-status #:expect 2 #:got result)
-              (assert-contains #:expect (caddr result) #:got "parse error"))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/broken.scm")))
+             (spit path "(define (f x)\n  (a b\n")
+             (let ((result (run-sift (list "format" path))))
+               (assert-status #:expect 2 #:got result)
+               (assert-contains #:expect (caddr result) #:got "parse error"))))))
 
      (test "--force formats what can be read"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/broken.scm")))
-            (spit path "(define (f x)\n  (a b\n")
-            (let ((result (run-sift (list "format" "--force" path))))
-              (assert-status #:expect 0 #:got result))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/broken.scm")))
+             (spit path "(define (f x)\n  (a b\n")
+             (let ((result (run-sift (list "format" "--force" path))))
+               (assert-status #:expect 0 #:got result))))))
 
      (test "an unknown command is a usage error, with status 2"
        (let ((result (run-sift '("frobnicate"))))
@@ -397,15 +428,15 @@ has exactly one of, which is a question `assert-contains' cannot ask."
        ;; the three substituted, and the answer it has to give: the formatted
        ;; text, and nothing else on standard output.
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/buffer.el")))
-            (let ((result (run-sift (list "format" "--stdin"
-                                          (string-append "--label=" path)
-                                          "--line-length" "80" "--indent" "2")
-                                    #:stdin "(defun f ()\n    x)\n")))
-              (assert-status #:expect 0 #:got result)
-              (assert-same-text #:expect "(defun f ()\n  x)\n"
-                                #:got (cadr result)))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/buffer.el")))
+             (let ((result (run-sift (list "format" "--stdin"
+                                           (string-append "--label=" path)
+                                           "--line-length" "80" "--indent" "2")
+                                     #:stdin "(defun f ()\n    x)\n")))
+               (assert-status #:expect 0 #:got result)
+               (assert-same-text #:expect "(defun f ()\n  x)\n"
+                                 #:got (cadr result)))))))
 
      (test "a parse error names the label, and writes nothing"
        ;; A plugin's caller shows what the command said and leaves the file as
@@ -440,16 +471,16 @@ has exactly one of, which is a question `assert-contains' cannot ask."
      ;; them rather than raise.
      (test "a directory operand skips entries it cannot ask about"
        (with-temp-directory
-        (lambda (directory)
-          (spit (string-append directory "/real.scm")
-                "(define (f x)   \n  x)\n")
-          (symlink (string-append directory "/nowhere.scm")
-                   (string-append directory "/ghost.scm"))
-          (let ((result (run-sift (list "lint" directory)
-                                  #:directory directory)))
-            (assert-status #:expect 1 #:got result)
-            (assert-contains #:expect (cadr result) #:got "real.scm"
-              #:name "the file that could be read was read")))))
+         (lambda (directory)
+           (spit (string-append directory "/real.scm")
+                 "(define (f x)   \n  x)\n")
+           (symlink (string-append directory "/nowhere.scm")
+                    (string-append directory "/ghost.scm"))
+           (let ((result (run-sift (list "lint" directory)
+                                   #:directory directory)))
+             (assert-status #:expect 1 #:got result)
+             (assert-contains #:expect (cadr result) #:got "real.scm"
+               #:name "the file that could be read was read")))))
 
      ;; The tests below this line were written inside the test above for
      ;; as long as it was missing a closing parenthesis: they were built
@@ -457,26 +488,26 @@ has exactly one of, which is a question `assert-contains' cannot ask."
      ;; suite reported success for a quarter of itself.
      (test "fix refuses a file that does not parse, and says why"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/broken.scm"))
-                (before "(define (f x)\n  (a b\n"))
-            (spit path before)
-            (let ((result (run-sift (list "fix" path))))
-              (assert-status #:expect 2 #:got result)
-              (assert-contains #:expect (caddr result) #:got "parse error")
-              (assert-same-text #:expect before #:got (slurp path)
-                                #:name "the file is left exactly as it was"))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/broken.scm"))
+                 (before "(define (f x)\n  (a b\n"))
+             (spit path before)
+             (let ((result (run-sift (list "fix" path))))
+               (assert-status #:expect 2 #:got result)
+               (assert-contains #:expect (caddr result) #:got "parse error")
+               (assert-same-text #:expect before #:got (slurp path)
+                                 #:name "the file is left exactly as it was"))))))
 
      (test "fix --force fixes what it can read"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/broken.scm")))
-            (spit path "(define (f x)   \n  (a b\n")
-            (let ((result (run-sift (list "fix" "--force" path))))
-              (assert-status #:expect 1 #:got result)
-              (assert-contains #:expect (slurp path)
-                #:got "(define (f x)\n"
-                #:name "the trailing whitespace is gone"))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/broken.scm")))
+             (spit path "(define (f x)   \n  (a b\n")
+             (let ((result (run-sift (list "fix" "--force" path))))
+               (assert-status #:expect 1 #:got result)
+               (assert-contains #:expect (slurp path)
+                 #:got "(define (f x)\n"
+                 #:name "the trailing whitespace is gone"))))))
 
      (test "fix --stdin refuses a buffer that does not parse"
        (let ((result (run-sift '("fix" "--stdin" "--dialect=scheme")
@@ -601,13 +632,13 @@ has exactly one of, which is a question `assert-contains' cannot ask."
 
      (test "ci does not write the file it is judging"
        (with-temp-directory
-        (lambda (directory)
-          (let ((path (string-append directory "/dirty.scm"))
-                (before "(define (f x)\n  (+ x 1))   \n"))
-            (spit path before)
-            (let ((result (run-sift (list "ci" path))))
-              (assert-status #:expect 1 #:got result)
-              (assert-same-text #:expect before #:got (slurp path)))))))
+         (lambda (directory)
+           (let ((path (string-append directory "/dirty.scm"))
+                 (before "(define (f x)\n  (+ x 1))   \n"))
+             (spit path before)
+             (let ((result (run-sift (list "ci" path))))
+               (assert-status #:expect 1 #:got result)
+               (assert-same-text #:expect before #:got (slurp path)))))))
 
      (test "ci refuses to fix"
        (let ((result (run-sift '("ci" "--fix" "tests/fixtures/lint/clean.scm"))))
@@ -622,43 +653,43 @@ has exactly one of, which is a question `assert-contains' cannot ask."
 
      (test "install-hooks writes a pre-commit hook"
        (with-temp-directory
-        (lambda (directory)
-          (let ((git (string-append directory "/.git")))
-            (mkdir git)
-            (let ((result (run-sift '("install-hooks") #:directory directory)))
-              (assert-status #:expect 0 #:got result)
-              (let ((hook (string-append git "/hooks/pre-commit")))
-                (assert-true (file-exists? hook)
-                  #:name "the hook was written")
-                (assert-contains #:expect (slurp hook) #:got "sift")))))))
+         (lambda (directory)
+           (let ((git (string-append directory "/.git")))
+             (mkdir git)
+             (let ((result (run-sift '("install-hooks") #:directory directory)))
+               (assert-status #:expect 0 #:got result)
+               (let ((hook (string-append git "/hooks/pre-commit")))
+                 (assert-true (file-exists? hook)
+                   #:name "the hook was written")
+                 (assert-contains #:expect (slurp hook) #:got "sift")))))))
 
      (test "install-hooks leaves an existing hook alone"
        (with-temp-directory
-        (lambda (directory)
-          (let ((git (string-append directory "/.git")))
-            (spit (string-append git "/hooks/pre-commit") "#!/bin/sh\ntrue\n")
-            (let ((result (run-sift '("install-hooks") #:directory directory)))
-              (assert-status #:expect 2 #:got result)
-              (assert-contains #:expect (caddr result) #:got "already exists"))))))
+         (lambda (directory)
+           (let ((git (string-append directory "/.git")))
+             (spit (string-append git "/hooks/pre-commit") "#!/bin/sh\ntrue\n")
+             (let ((result (run-sift '("install-hooks") #:directory directory)))
+               (assert-status #:expect 2 #:got result)
+               (assert-contains #:expect (caddr result) #:got "already exists"))))))
 
      (test "install-hooks --force replaces one"
        (with-temp-directory
-        (lambda (directory)
-          (let ((git (string-append directory "/.git")))
-            (spit (string-append git "/hooks/pre-commit") "#!/bin/sh\ntrue\n")
-            (let ((result (run-sift '("install-hooks" "--force")
-                                    #:directory directory)))
-              (assert-status #:expect 0 #:got result)
-              (assert-contains #:expect
-                (slurp (string-append git "/hooks/pre-commit"))
-                #:got "sift"))))))
+         (lambda (directory)
+           (let ((git (string-append directory "/.git")))
+             (spit (string-append git "/hooks/pre-commit") "#!/bin/sh\ntrue\n")
+             (let ((result (run-sift '("install-hooks" "--force")
+                                     #:directory directory)))
+               (assert-status #:expect 0 #:got result)
+               (assert-contains #:expect
+                 (slurp (string-append git "/hooks/pre-commit"))
+                 #:got "sift"))))))
 
      (test "install-hooks outside a repository is a usage error"
        (with-temp-directory
-        (lambda (directory)
-          (let ((result (run-sift '("install-hooks") #:directory directory)))
-            (assert-status #:expect 2 #:got result)
-            (assert-contains #:expect (caddr result) #:got "no git repository")))))
+         (lambda (directory)
+           (let ((result (run-sift '("install-hooks") #:directory directory)))
+             (assert-status #:expect 2 #:got result)
+             (assert-contains #:expect (caddr result) #:got "no git repository")))))
 
      (test "list-checkers prints a table"
        (let ((result (run-sift '("list-checkers"))))
@@ -705,45 +736,45 @@ has exactly one of, which is a question `assert-contains' cannot ask."
 
      (test "indent-rules written as a YAML sequence indents the macro"
        (with-temp-directory
-        (lambda (directory)
-          (spit (string-append directory "/sift.yaml")
-                "indent-rules:\n  - [with-my-thing, 2]\n")
-          (spit (string-append directory "/macro.scm")
-                "(with-my-thing\n(a)\n(b))\n")
-          (let ((result (run-sift '("format" "macro.scm") #:directory directory)))
-            (assert-status #:expect 0 #:got result)
-            (assert-same-text #:expect "(with-my-thing\n  (a)\n  (b))\n"
-                              #:got (cadr result))))))
+         (lambda (directory)
+           (spit (string-append directory "/sift.yaml")
+                 "indent-rules:\n  - [with-my-thing, 2]\n")
+           (spit (string-append directory "/macro.scm")
+                 "(with-my-thing\n(a)\n(b))\n")
+           (let ((result (run-sift '("format" "macro.scm") #:directory directory)))
+             (assert-status #:expect 0 #:got result)
+             (assert-same-text #:expect "(with-my-thing\n  (a)\n  (b))\n"
+                               #:got (cadr result))))))
 
      (test "an empty flow sequence is an empty list of names"
        (with-temp-directory
-        (lambda (directory)
-          (spit (string-append directory "/sift.yaml") "exclude-checkers: []\n")
-          (let ((result (run-sift '("config" "show") #:directory directory)))
-            (assert-status #:expect 0 #:got result)
-            (assert-contains #:expect (cadr result)
-              #:got "exclude-checkers: []")))))
+         (lambda (directory)
+           (spit (string-append directory "/sift.yaml") "exclude-checkers: []\n")
+           (let ((result (run-sift '("config" "show") #:directory directory)))
+             (assert-status #:expect 0 #:got result)
+             (assert-contains #:expect (cadr result)
+               #:got "exclude-checkers: []")))))
 
      ;; `inlay-hints' is one setting with three shapes: off, on, and the list
      ;; of kinds.  A project writes it in its own file, so the YAML reader has
      ;; to give all three.
      (test "the inlay hints a project asks for are readable in YAML"
        (with-temp-directory
-        (lambda (directory)
-          (spit (string-append directory "/sift.yaml")
-                "inlay-hints: [parameters, types]\n")
-          (let ((result (run-sift '("config" "show") #:directory directory)))
-            (assert-status #:expect 0 #:got result)
-            (assert-contains #:expect (cadr result)
-              #:got "inlay-hints: [parameters, types]")))))
+         (lambda (directory)
+           (spit (string-append directory "/sift.yaml")
+                 "inlay-hints: [parameters, types]\n")
+           (let ((result (run-sift '("config" "show") #:directory directory)))
+             (assert-status #:expect 0 #:got result)
+             (assert-contains #:expect (cadr result)
+               #:got "inlay-hints: [parameters, types]")))))
 
      (test "and off is a shape the setting accepts"
        (with-temp-directory
-        (lambda (directory)
-          (spit (string-append directory "/sift.yaml") "inlay-hints: false\n")
-          (let ((result (run-sift '("config" "show") #:directory directory)))
-            (assert-status #:expect 0 #:got result)
-            (assert-contains #:expect (cadr result) #:got "inlay-hints: []")))))
+         (lambda (directory)
+           (spit (string-append directory "/sift.yaml") "inlay-hints: false\n")
+           (let ((result (run-sift '("config" "show") #:directory directory)))
+             (assert-status #:expect 0 #:got result)
+             (assert-contains #:expect (cadr result) #:got "inlay-hints: []")))))
 
      ;; --- --watch -------------------------------------------------------
      ;;
@@ -772,45 +803,45 @@ has exactly one of, which is a question `assert-contains' cannot ask."
 
      (test "lint --watch runs again when the file it is watching changes"
        (with-temp-directory
-        (lambda (directory)
-          (let* ((path (string-append directory "/watched.scm"))
-                 (handle #f))
-            (spit path "(define (f) 1)\n")
-            (set! handle (start-sift '("lint" "--watch" "watched.scm")
-                                     #:directory directory))
-            (dynamic-wind
-              (lambda () #f)
-              (lambda ()
-                (assert-true
-                  (if (wait-for-text (cadr handle) "1 file checked") #t #f)
-                  #:name "the first run answers before anything changes")
-                (assert-contains #:expect (slurp (caddr handle))
-                  #:got "1 file watched; waiting for a change")
-                (spit path "(define (f)\n  (if a b))\n")
-                (assert-true
-                  (if (wait-for-text (cadr handle) "if-without-else") #t #f)
-                  #:name "the run after the edit reports the new finding")
-                (assert-contains #:expect (slurp (cadr handle))
-                  #:got "1 file checked, 0 warnings, 0 errors"))
-              (lambda () (stop-sift handle)))))))
+         (lambda (directory)
+           (let* ((path (string-append directory "/watched.scm"))
+                  (handle #f))
+             (spit path "(define (f) 1)\n")
+             (set! handle (start-sift '("lint" "--watch" "watched.scm")
+                                      #:directory directory))
+             (dynamic-wind
+               (lambda () #f)
+               (lambda ()
+                 (assert-true
+                   (if (wait-for-text (cadr handle) "1 file checked") #t #f)
+                   #:name "the first run answers before anything changes")
+                 (assert-contains #:expect (slurp (caddr handle))
+                   #:got "1 file watched; waiting for a change")
+                 (spit path "(define (f)\n  (if a b))\n")
+                 (assert-true
+                   (if (wait-for-text (cadr handle) "if-without-else") #t #f)
+                   #:name "the run after the edit reports the new finding")
+                 (assert-contains #:expect (slurp (cadr handle))
+                   #:got "1 file checked, 0 warnings, 0 errors"))
+               (lambda () (stop-sift handle)))))))
 
      (test "lint --watch notices a file that appears in the directory it watches"
        (with-temp-directory
-        (lambda (directory)
-          (let ((handle #f))
-            (spit (string-append directory "/one.scm") "(define (f) 1)\n")
-            (set! handle (start-sift '("lint" "--watch" ".") #:directory directory))
-            (dynamic-wind
-              (lambda () #f)
-              (lambda ()
-                (assert-true
-                  (if (wait-for-text (caddr handle) "1 file watched") #t #f)
-                  #:name "it watches what the run read, not what it was given")
-                (spit (string-append directory "/two.scm")
-                      "(define (g)\n  (if a b))\n")
-                (assert-true
-                  (if (wait-for-text (cadr handle) "two.scm:2:4") #t #f)
-                  #:name "the file that appeared is read, without being named")
-                (assert-contains #:expect (slurp (caddr handle))
-                  #:got "2 files watched"))
-              (lambda () (stop-sift handle))))))))))
+         (lambda (directory)
+           (let ((handle #f))
+             (spit (string-append directory "/one.scm") "(define (f) 1)\n")
+             (set! handle (start-sift '("lint" "--watch" ".") #:directory directory))
+             (dynamic-wind
+               (lambda () #f)
+               (lambda ()
+                 (assert-true
+                   (if (wait-for-text (caddr handle) "1 file watched") #t #f)
+                   #:name "it watches what the run read, not what it was given")
+                 (spit (string-append directory "/two.scm")
+                       "(define (g)\n  (if a b))\n")
+                 (assert-true
+                   (if (wait-for-text (cadr handle) "two.scm:2:4") #t #f)
+                   #:name "the file that appeared is read, without being named")
+                 (assert-contains #:expect (slurp (caddr handle))
+                   #:got "2 files watched"))
+               (lambda () (stop-sift handle))))))))))

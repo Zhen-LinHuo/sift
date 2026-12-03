@@ -56,7 +56,8 @@
             parse-emacs-diagnostics
             parse-sbcl-diagnostics
             compiler-available?
-            compile-text))
+            compile-text
+            compile-text/status))
 
 ;;; ===== One finding a compiler made =====
 ;;;
@@ -343,22 +344,44 @@ managed to print."
                (or copy ""))))
          (lambda (key . rest) "")))
 
-(define* (compile-text text #:key (dialect 'scheme) (file #f) (root #f))
-  "Return the diagnostics @var{dialect}'s compiler makes about @var{text}.
+(define (compiler-stopped? output)
+  "Return @code{#t} when @var{output} says the compiler never read the file.
+
+A compiler that cannot find a package, a load file or its own runtime prints
+one of these before it prints a finding.  An empty list of findings from it is
+not the answer \"nothing is wrong\"."
+  (and output
+    (any (lambda (needle) (string-contains output needle))
+         '("Unhandled " "debugger invoked" "fatal error"
+           "cannot open load file" "No such file or directory"))
+    #t))
+
+(define sbcl-stopped
+  (make-regexp "(PACKAGE-DOES-NOT-EXIST|does not designate any package|Unhandled |debugger invoked)"))
+
+(define (sbcl-stopped? output)
+  "Return @code{#t} when SBCL stopped before it compiled the form."
+  (and output (regexp-exec sbcl-stopped output) #t))
+
+(define* (compile-text/status text #:key (dialect 'scheme) (file #f) (root #f))
+  "Return @code{(status . diagnostics)} for @var{text} and its compiler.
+
+@var{status} is @code{ok} when the compiler ran and its answer is the
+diagnostics; @code{unavailable} when there is no compiler for the dialect;
+and @code{failed} when the compiler could not get as far as reading the file
+-- a package that does not exist, a dependency that is not loaded.  The
+difference matters because an empty list from a compiler that ran is an
+answer, and an empty list from one that stopped at the first form is not.
 
 @var{file} is the name the text has in the project, when it has one; its
 directory and @var{root} are put on the compiler's load path so that a project
 whose modules live under ~src/~ can be compiled from anywhere.  The text is
 written to a temporary file and removed afterwards: nothing is written into
-the project, and an unsaved buffer is compiled as it is.
-
-A compiler that is not installed, or that fails before printing anything, is
-an empty list of findings.  The caller already has a smaller answer for that
-case."
+the project, and an unsaved buffer is compiled as it is."
   (let ((program (assq-ref dialect-program dialect))
         (extension (assq-ref dialect-extension dialect)))
     (if (not (and program extension text))
-      '()
+      (cons 'unavailable '())
       (let* ((source (temporary-path dialect))
              (output (temporary-path dialect))
              (load-paths (delete-duplicates
@@ -378,13 +401,29 @@ case."
           (lambda ()
             (let ((command (compiler-command dialect source output load-paths)))
               (if (not command)
-                '()
+                (cons 'unavailable '())
                 (let ((printed (run-program (car command) (cdr command))))
                   (case dialect
-                    [(scheme) (parse-guile-diagnostics printed)]
-                    [(elisp) (parse-emacs-diagnostics printed)]
-                    [(cl) (parse-sbcl-diagnostics printed text)]
-                    [else '()])))))
+                    [(scheme)
+                     (if (compiler-stopped? printed)
+                       (cons 'failed '())
+                       (cons 'ok (parse-guile-diagnostics printed)))]
+                    [(elisp)
+                     (if (compiler-stopped? printed)
+                       (cons 'failed '())
+                       (cons 'ok (parse-emacs-diagnostics printed)))]
+                    [(cl)
+                     (if (sbcl-stopped? printed)
+                       (cons 'failed '())
+                       (cons 'ok (parse-sbcl-diagnostics printed text)))]
+                    [else (cons 'ok '())])))))
           (lambda ()
             (false-if-exception (delete-file source))
             (false-if-exception (delete-file output))))))))
+
+(define* (compile-text text #:key (dialect 'scheme) (file #f) (root #f))
+  "Return the diagnostics @var{dialect}'s compiler makes about @var{text}.
+
+This is @code{compile-text/status}'s diagnostics alone; a caller that has to
+tell an answer from a compiler that never started asks the other."
+  (cdr (compile-text/status text #:dialect dialect #:file file #:root root)))

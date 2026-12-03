@@ -79,6 +79,63 @@ as @code{(name line column)}, or @code{#f}."
       (assert-resolves "(define (count-down n)\n  (let loop ((n n))\n    (loop (- n 1))))\n"
                        "loop (-" (list "loop" 2 8)))
 
+    ;; A function designator is written `#'name' in Common Lisp and Emacs Lisp,
+    ;; and the prefix says how the name is used, not what it is called.
+    (test "a name inside a function quote resolves through the prefix"
+      (assert-resolves "(defun f (xs)\n  (mapcar #'helper xs))\n\n(defun helper (x) x)\n"
+                       "helper xs" (list "helper" 4 8) #:dialect 'cl)
+      (assert-resolves "(defun helper (x) x)\n(defun f (xs)\n  (mapcar #'helper xs))\n"
+                       "helper xs" (list "helper" 1 8) #:dialect 'elisp))
+
+    (test "a lambda inside a function quote names nothing"
+      (assert-equal #:expect #f
+        #:got (where-at "(map #'(lambda (x) x) xs)\n" "(lambda" #:delta 1)))
+
+    ;; The Common Lisp reader upcases a name unless it is quoted, so a
+    ;; reference and a definition are one symbol whatever case they are
+    ;; written in -- and a bar-quoted name is not.
+    (test "a mixed-case Common Lisp reference resolves to the definition"
+      (assert-resolves "(defun run (x) x)\n(defun caller ()\n  (RUN 1))\n"
+                       "RUN 1" (list "run" 1 8) #:dialect 'cl)
+      (assert-resolves "(defun run (x) x)\n(defun caller ()\n  (Run 1))\n"
+                       "Run 1" (list "run" 1 8) #:dialect 'cl))
+
+    (test "a bar-quoted Common Lisp name keeps its case"
+      (assert-equal #:expect #f
+        #:got (where-at "(defun |Run| (x) x)\n(defun caller ()\n  (RUN 1))\n"
+                        "RUN 1" #:dialect 'cl)))
+
+    ;; A qualified name states its package, and two packages may define one
+    ;; name.  The definition in the wrong package is not the answer.
+    (test "a qualified reference resolves only its own package's definition"
+      (let ((source
+             "(defpackage #:one (:use #:cl))\n(defpackage #:two (:use #:cl))\n(in-package #:one)\n\n(defun run (x) x)\n\n(in-package #:two)\n\n(defun run (y) y)\n\n(in-package #:one)\n\n(defun caller ()\n  (two:run 1))\n"))
+        (assert-resolves source "two:run 1" (list "run" 9 8) #:dialect 'cl)
+        (assert-resolves source "run (x)" (list "run" 5 8) #:dialect 'cl)
+        ;; a package nobody in the file belongs to is nobody's definition
+        (assert-equal #:expect #f
+          #:got (where-at (string-append source "(defun elsewhere ()\n  (three:run 1))\n")
+                          "three:run 1" #:dialect 'cl))))
+
+    (test "an unqualified occurrence belongs to the file's current package"
+      (let ((source
+             "(defpackage #:one (:use #:cl))\n(defpackage #:two (:use #:cl))\n(in-package #:one)\n\n(defun run (x) x)\n\n(in-package #:two)\n\n(defun run (y) y)\n\n(in-package #:one)\n\n(defun caller ()\n  (two:run 1))\n"))
+        (let ((ast (parse source #:dialect 'cl)))
+          (assert-equal #:expect '("run" "two:run")
+            #:got (map node-value (occurrences-of ast "run" #:package "two")))
+          (assert-equal #:expect '("run")
+            #:got (map node-value (occurrences-of ast "run" #:package "one"))))))
+
+    ;; Common Lisp keeps functions and variables in different namespaces.
+    (test "a function and a variable of one name are two definitions"
+      (let ((source
+             "(defvar thing 1)\n\n(defun thing () 2)\n\n(defun use ()\n  (list thing))\n\n(defun call ()\n  (thing))\n"))
+        ;; the name in operator position is the function
+        (assert-equal #:expect (list "thing" 3 8)
+          #:got (where-at source "(thing))" #:delta 1 #:dialect 'cl))
+        ;; the name in value position is the variable
+        (assert-resolves source "thing))" (list "thing" 1 9) #:dialect 'cl)))
+
     (test "an internal definition is a definition of the body it sits in"
       (assert-resolves "(define (f)\n  (define (g) 1)\n  (g))\n"
                        "(g))" (list "g" 2 12) #:delta 1))
@@ -142,8 +199,8 @@ as @code{(name line column)}, or @code{#f}."
 
     (test "a define-syntax is a macro in the outline"
       (let ((definitions
-             (parse-definitions
-              (parse "(define-syntax swap!\n  (syntax-rules () ((_ a b) (list a b))))\n"))))
+              (parse-definitions
+               (parse "(define-syntax swap!\n  (syntax-rules () ((_ a b) (list a b))))\n"))))
         (assert-equal #:expect (list (list "swap!" 'macro))
           #:got (map (lambda (definition)
                        (list (definition-name definition)

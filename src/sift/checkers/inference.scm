@@ -421,7 +421,7 @@ the child of a `let' that holds the bindings."
   "Return the symbol @var{node} calls, or @code{#f}."
   (let ((head (node-head node)))
     (and head (node-atom? head) (eq? (node-atom-type head) 'symbol)
-      (node-value head))))
+      (symbol-name head))))
 
 ;;; --- which definition a call means -------------------------------------
 ;;;
@@ -513,10 +513,10 @@ defines a name twice is a body whose later definition the later calls mean."
        [(internal-definition? ancestor name) (form-arity ancestor)]
        [else
          (let* ((definitions
-                 (if (node-list? ancestor)
-                   (filter (lambda (form) (internal-definition? form name))
-                           (node-elements ancestor))
-                   '()))
+                  (if (node-list? ancestor)
+                    (filter (lambda (form) (internal-definition? form name))
+                            (node-elements ancestor))
+                    '()))
                 (before (filter (lambda (definition)
                                   (< (node-index-of definition) index))
                                 definitions))
@@ -808,15 +808,17 @@ an improper pair with @code{0} in its tail -- and `all' is every argument."
 
 ;;; ===== eq-non-symbol =====
 ;;;
-;;; `eq' is identity: two separately read numbers need not be the same object,
-;;; and two equal strings almost never are.  A comparison with a literal is
-;;; therefore decidable -- there is nothing to infer -- and the predicate that
-;;; decides it is the one the literal's type asks for.
+;;; `memq' and `assq' are identity too: two separately read numbers need not be
+;;; the same object, and two equal strings almost never are.  A comparison
+;;; with a literal is therefore decidable -- there is nothing to infer -- and
+;;; the predicate that decides it is the one the literal's type asks for.
+;;;
+;;; `eq' and `eq?' are left to `eq-on-literal', which reports the same
+;;; mistake with the dialect's own predicate name; a rule that said it again
+;;; would give one mistake two findings.
 
 (define comparison-forms
-  '((eq . (symbol eql equal))
-    (eq? . (symbol eqv? equal?))
-    (memq . (symbol member member))
+  '((memq . (symbol member member))
     (assq . (symbol assoc assoc))))
 
 (define (comparison-parts node)
@@ -955,12 +957,12 @@ an improper pair with @code{0} in its tail -- and `all' is every argument."
 
 (define eq-non-symbol-checker
   (checker 'eq-non-symbol
-           "`eq`/`eq?` of a literal that identity cannot decide, where the value predicate can"
+           "`memq`/`assq` of a literal that identity cannot decide, where the value predicate can"
            '(scheme racket elisp cl)
            eq-non-symbol-warnings
            #:severity 'warning
-           #:example '((input . "(eq? x 1)")
-                       (fix . "(eqv? x 1)"))))
+           #:example '((input . "(memq x 1)")
+                       (fix . "(member x 1)"))))
 
 (define unused-import-from-checker
   (checker 'unused-import-from

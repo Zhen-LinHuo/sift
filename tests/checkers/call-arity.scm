@@ -52,6 +52,14 @@
        #:checker 'call-arity
        #:expect '()))
 
+    (test "a Common Lisp call is matched whatever case it is written in"
+      (assert-warning-count
+       #:source "(defun area (width height) 0)\n(AREA 1)\n"
+       #:checker 'call-arity #:dialect 'cl #:count 1)
+      (assert-warnings
+       #:source "(defun area (width height) 0)\n(Area 1 2)\n"
+       #:checker 'call-arity #:dialect 'cl #:expect '()))
+
     (test "optional, keyword and rest parameters are not required"
       (assert-warnings
        #:source "(define* (make-window parent #:optional width #:key height) 0)\n(make-window root)\n"

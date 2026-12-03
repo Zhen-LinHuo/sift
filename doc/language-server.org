@@ -293,6 +293,14 @@ A position is exact when the compiler prints one; SBCL reports the form it
 echoed rather than a line, so the form is searched for in the source, and a
 condition that names neither lands on the first character.
 
+A compiler that stops before it reads the file -- a Common Lisp file whose
+package is defined in another file, and no system is loaded to define it -- is
+not an answer.  sift publishes the rest of its findings and writes one line to
+the editor's log saying that the compiler's diagnostics were skipped for that
+buffer, rather than publishing an empty list that reads as approval.  The file
+is compiled again after the next change, so a buffer that becomes compilable
+is answered then.
+
 * Renaming a file
 :PROPERTIES:
 :CUSTOM_ID: lsp-rename-file

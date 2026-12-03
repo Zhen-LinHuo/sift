@@ -346,7 +346,7 @@ implementation documents, so it is read with the limit it was written under."
              (read (and text
                      (false-if-exception
                       (definitions-of-text text
-                                           (standard-library-dialect library))))))
+                        (standard-library-dialect library))))))
         (when read (hash-set! definitions path read))
         read))))
 
@@ -604,41 +604,52 @@ file does."
         (format stream \";; `defvar'.~%;;~%\")
         (format stream \";; sift: version ~a~%\" (lisp-implementation-version))
         (format stream \"~%\")
-        (dolist (package-name '(\"COMMON-LISP\" \"SB-EXT\"))
-          (let ((package (find-package package-name)))
-            (when package
-              (do-external-symbols (symbol package)
-                (let* ((function-doc (ignore-errors
-                                      (documentation symbol 'function)))
-                       (variable-doc (and (not function-doc)
-                                          (ignore-errors
-                                           (documentation symbol 'variable))))
-                       (text (or function-doc variable-doc)))
-                  (when (and text (> (length text) 0))
-                    (cond
-                      (function-doc
-                       (format stream \"(~a ~(~a~) ~a~%  ~s~%  nil)~%~%\"
-                               (if (macro-function symbol) \"defmacro\" \"defun\")
-                               symbol
-                               (or (and lambda-list
-                                     (ignore-errors
-                                      ;; named one by one: an argument list as
-                                      ;; SBCL prints it carries the package each
-                                      ;; symbol lives in, and `SB-IMPL::NAME' is
-                                      ;; a name to SBCL and noise to a reader
-                                      (format nil \"(~{~a~^ ~})\"
-                                              (mapcar
-                                               (lambda (argument)
-                                                 (if (symbolp argument)
-                                                     (string-downcase
-                                                      (symbol-name argument))
-                                                     (string-downcase
-                                                      (format nil \"~a\" argument))))
-                                               (funcall lambda-list symbol)))))
-                                   \"(&rest args)\")
-                               text))
-                      (variable-doc
-                       (format stream \"(defvar ~(~a~) nil~%  ~s)~%~%\" symbol text)))))))))))))
+        (dolist (module '(:sb-introspect :sb-posix :sb-bsd-sockets))
+          (ignore-errors (require module)))
+        (let ((seen (make-hash-table :test 'eq)))
+          (dolist (package-name '(\"COMMON-LISP\" \"SB-EXT\" \"SB-MOP\"
+                                  \"SB-THREAD\" \"SB-POSIX\" \"SB-GRAY\"
+                                  \"SB-BSD-SOCKETS\"))
+            (let ((package (find-package package-name)))
+              (when package
+                (do-external-symbols (symbol package)
+                  (unless (gethash symbol seen)
+                    (setf (gethash symbol seen) t)
+                    (let* ((macro (macro-function symbol))
+                           (function (and (not macro) (fboundp symbol)))
+                           (variable (and (not macro) (not function)
+                                          (boundp symbol)))
+                           (function-doc (and (or macro function)
+                                              (ignore-errors
+                                               (documentation symbol 'function))))
+                           (variable-doc (and variable
+                                              (ignore-errors
+                                               (documentation symbol 'variable))))
+                           (text (or function-doc variable-doc \"\")))
+                      (cond
+                        ((or macro function)
+                         (format stream \"(~a ~(~a~) ~a~%  ~s~%  nil)~%~%\"
+                                 (if macro \"defmacro\" \"defun\")
+                                 symbol
+                                 (or (and lambda-list
+                                       (ignore-errors
+                                        (format nil \"(~{~a~^ ~})\"
+                                                (mapcar
+                                                 (lambda (argument)
+                                                   (if (symbolp argument)
+                                                       (string-downcase
+                                                        (symbol-name argument))
+                                                       (string-downcase
+                                                        (format nil \"~a\" argument))))
+                                                 (funcall lambda-list symbol)))))
+                                     \"(&rest args)\")
+                                 text))
+                        (variable
+                         (format stream \"(defvar ~(~a~) nil~%  ~s)~%~%\"
+                                 symbol text))
+                        (t
+                         (format stream \"(defvar ~(~a~) nil~%  \\\"\\\")~%~%\"
+                                 symbol))))))))))))))
 ")
 
 (define dialects

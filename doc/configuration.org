@@ -173,10 +173,12 @@ an issue thread:
 | ~blank-lines~         | ~preserve~, ~one~             | ~preserve~             |
 | ~line-length~         | a number                      | 96 (80 for Emacs Lisp) |
 | ~indent~              | a number                      | 2                      |
+| ~indent-char~         | ~space~, ~tab~                | ~space~                |
 | ~comment-align~       | ~#t~, ~#f~                    | ~#f~                   |
 | ~single-letter-names~ | a list, for index variables   | ~(i j)~                |
 | ~loop-keywords~       | ~literal~, ~symbolic~         | silent                 |
 | ~indent-rules~        | a list of ~[name, columns]~   | the built-in table     |
+| ~inputs-simplification~ | ~silent~, ~safe~, ~always~  | ~silent~               |
 | ~stdlib~              | ~true~, ~false~, directories  | ~true~                 |
 | ~compiler-diagnostics~ | ~true~, ~false~              | ~true~                 |
 | ~download-sources~    | ~true~, ~false~               | ~false~                |
@@ -186,6 +188,12 @@ an issue thread:
 A project that has settled a convention should not have to fight its
 formatter, and a formatter that has settled one should not have to argue;
 this is why these values are data in ~sift.yaml~ and not opinions in the code.
+
+~inputs-simplification~ is the policy ~inputs-label-alist~ applies before it
+drops a label.  ~silent~ (the default) drops a label only when it is the
+package's own name, which cannot change what the build sees; ~safe~ also
+drops it when nothing else in the package form mentions the label; ~always~
+drops every label, as ~guix style -S inputs~ does with its own ~always~.
 
 Three thresholds are configuration only, because they move with the kind of
 program rather than with a house style: ~max-definition-depth~, which is how

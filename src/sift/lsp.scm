@@ -244,14 +244,14 @@ dead server rather than as a finding." ;; one bytevector, one write: a header an
 (define* (all-warnings config text #:key (dialect 'scheme) (uri #f) (exclude '()))
   "Return every warning @var{text} earns, leaving out @var{exclude}."
   (with-lint-lock
-   (lambda ()
-     (lint-source text #:dialect dialect #:file (and uri (strip-uri uri))
-                  #:checkers (config-ref config 'checkers)
-                  #:exclude-checkers (append exclude
-                                             (or (config-ref config 'exclude-checkers)
-                                               '()))
-                  #:severity (config-ref config 'severity)
-                  #:options (lint-options-of config)))))
+    (lambda ()
+      (lint-source text #:dialect dialect #:file (and uri (strip-uri uri))
+                   #:checkers (config-ref config 'checkers)
+                   #:exclude-checkers (append exclude
+                                              (or (config-ref config 'exclude-checkers)
+                                                '()))
+                   #:severity (config-ref config 'severity)
+                   #:options (lint-options-of config)))))
 
 (define* (warnings-for config text #:key (dialect 'scheme) (uri #f))
   "Return the warnings @var{text} earns, as the editor should see them.
@@ -1636,6 +1636,24 @@ alternative is a wrong line in a finding."
 (define *compiler-run-lock* (make-mutex))
 (define *compiler-diagnostics* (make-hash-table))
 (define *compiler-in-flight* (make-hash-table))
+;; one notice per buffer and status: a compiler that cannot read the project
+;; is one fact about the session, not one per save
+(define *compiler-notices* (make-hash-table))
+
+(define (compiler-notice! out uri status dialect)
+  "Say once, in the editor's log, that @var{dialect}'s compiler did not answer."
+  (let ((message
+         (case status
+           [(unavailable)
+            (format #f "the ~a compiler is not installed; compiler diagnostics are off for this buffer"
+                    dialect)]
+           [else
+             (format #f "the ~a compiler could not read this buffer (a package or a dependency is missing); its diagnostics are skipped until it can"
+                     dialect)])))
+    (with-mutex *compiler-lock*
+                (unless (eq? status (hash-ref *compiler-notices* uri))
+                  (hash-set! *compiler-notices* uri status)
+                  (notice! out message)))))
 
 (define (compiler-cache-key text dialect)
   (list text dialect))
@@ -1723,11 +1741,18 @@ otherwise queue a second one behind it."
                 (lambda ()
                   (catch #t
                          (lambda ()
-                           (let ((found (with-mutex *compiler-run-lock*
-                                                    (compile-text text
-                                                                  #:dialect dialect
-                                                                  #:file path
-                                                                  #:root root))))
+                           (let* ((result (with-mutex *compiler-run-lock*
+                                                      (compile-text/status text
+                                                                           #:dialect dialect
+                                                                           #:file path
+                                                                           #:root root)))
+                                  (status (car result))
+                                  (found (cdr result)))
+                             (unless (eq? status 'ok)
+                               (compiler-notice! out uri status dialect))
+                             (when (eq? status 'ok)
+                               (with-mutex *compiler-lock*
+                                           (hash-remove! *compiler-notices* uri)))
                              (remember-compiler-diagnostics! uri text dialect found)
                              (end-compiler-run! uri)
                              (let ((all (all-warnings config text

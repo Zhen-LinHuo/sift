@@ -46,4 +46,42 @@
     (test "leaves an alist outside a package alone"
       (assert-warnings #:source "(inputs `((\"gawk\" ,gawk)))\n"
                        #:checker 'inputs-label-alist
-                       #:expect '()))))
+                       #:expect '()))
+
+    ;; guix style -S inputs has three policies for a label that is not the
+    ;; package's own name; the default drops only the ones that cannot change
+    ;; the derivation.
+    (test "the silent policy keeps a label that differs from the package name"
+      (let ((source "(package (inputs `((\"openssl\" ,libressl))))\n"))
+        (assert-warnings #:source source #:checker 'inputs-label-alist
+                         #:expect '((1 10)))
+        (assert-fix #:source source #:checker 'inputs-label-alist
+                    #:expected source
+                    #:options '((inputs-simplification . silent)))))
+
+    (test "the always policy drops every label"
+      (assert-fix #:source "(package (inputs `((\"openssl\" ,libressl))))\n"
+                  #:checker 'inputs-label-alist
+                  #:expected "(package (inputs (list libressl)))\n"
+                  #:options '((inputs-simplification . always))))
+
+    (test "the safe policy drops a label nothing else mentions"
+      (assert-fix #:source "(package (inputs `((\"openssl\" ,libressl))))\n"
+                  #:checker 'inputs-label-alist
+                  #:expected "(package (inputs (list libressl)))\n"
+                  #:options '((inputs-simplification . safe))))
+
+    (test "the safe policy keeps a label the build refers to"
+      (let ((source
+             "(package\n  (arguments (list #:configure-flags (list (string-append \"--with-ssl=\" #$(this-package-input \"openssl\")))))\n  (inputs `((\"openssl\" ,libressl))))\n"))
+        (assert-fix #:source source #:checker 'inputs-label-alist
+                    #:expected source
+                    #:options '((inputs-simplification . safe)))))
+
+    (test "a comment in the list withholds the fix"
+      (let ((source "(package (inputs `((\"gawk\" ,gawk) ; keep me\n))))\n"))
+        (assert-warnings #:source source #:checker 'inputs-label-alist
+                         #:expect '((1 10)))
+        (assert-fix #:source source #:checker 'inputs-label-alist
+                    #:expected source
+                    #:options '((inputs-simplification . always)))))))

@@ -1697,30 +1697,30 @@ failing assertion can show what was found instead."
       ;; (`bitwise-xor' for `logxor') could leave every jump in a real editor
       ;; answering "internal error" while the suite was green.
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/other.scm")
-                  "(define (neighbour x)\n  (* x x))\n")
-            (let* ((root (string-append "file://" directory))
-                   (here (string-append root "/here.scm"))
-                   (result (session-when-ready (list (initialize-with-root 1 root)
-                                                     (open-at here "(neighbour 2)\n")
-                                                     (definition-request 2 here 0 2))))
-                   (locations (json-ref (answer-to (cdr result) 2) "result"))
-                   (answer (and (vector? locations)
-                             (> (vector-length locations) 0)
-                             (vector-ref locations 0))))
-              (assert-equal #:expect 0 #:got (car result))
-              (assert-true (and answer #t)
-                #:name "the file that defines the name was found")
-              (when answer
-                (assert-equal #:expect (string-append root "/other.scm")
-                  #:got (json-ref answer "uri")
-                  #:name "and it is the file on disk, not a buffer")
-                (assert-equal #:expect 0
-                  #:got (json-ref (start-of answer) "line")))))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/other.scm")
+                   "(define (neighbour x)\n  (* x x))\n")
+             (let* ((root (string-append "file://" directory))
+                    (here (string-append root "/here.scm"))
+                    (result (session-when-ready (list (initialize-with-root 1 root)
+                                                      (open-at here "(neighbour 2)\n")
+                                                      (definition-request 2 here 0 2))))
+                    (locations (json-ref (answer-to (cdr result) 2) "result"))
+                    (answer (and (vector? locations)
+                              (> (vector-length locations) 0)
+                              (vector-ref locations 0))))
+               (assert-equal #:expect 0 #:got (car result))
+               (assert-true (and answer #t)
+                 #:name "the file that defines the name was found")
+               (when answer
+                 (assert-equal #:expect (string-append root "/other.scm")
+                   #:got (json-ref answer "uri")
+                   #:name "and it is the file on disk, not a buffer")
+                 (assert-equal #:expect 0
+                   #:got (json-ref (start-of answer) "line")))))))))
 
     (test "references list every mention in the project"
       (let* ((result (session (list (initialize-request 1)
@@ -1768,60 +1768,60 @@ failing assertion can show what was found instead."
       ;; Emacs ships its library compressed; a project that vendors one has
       ;; the same shape, and a jump that cannot read it has nothing to land on.
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (copy-file (fixture "compressed" "widget.el.gz")
-                       (string-append directory "/lib.el.gz"))
-            (let* ((root (string-append "file://" directory))
-                   (here (string-append root "/here.el"))
-                   (result (session-when-ready (list (initialize-with-root 1 root)
-                                                     (open-at here "(widget-size 2)\n"
-                                                              #:language "emacs-lisp")
-                                                     (definition-request 2 here 0 2))))
-                   (locations (json-ref (answer-to (cdr result) 2) "result"))
-                   (answer (and (vector? locations)
-                             (> (vector-length locations) 0)
-                             (vector-ref locations 0))))
-              (assert-true (and answer #t)
-                #:name "the compressed file was indexed")
-              (when answer
-                (assert-equal #:expect (string-append root "/lib.el.gz")
-                  #:got (json-ref answer "uri")
-                  #:name "the jump names the compressed file itself"))))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (copy-file (fixture "compressed" "widget.el.gz")
+                        (string-append directory "/lib.el.gz"))
+             (let* ((root (string-append "file://" directory))
+                    (here (string-append root "/here.el"))
+                    (result (session-when-ready (list (initialize-with-root 1 root)
+                                                      (open-at here "(widget-size 2)\n"
+                                                               #:language "emacs-lisp")
+                                                      (definition-request 2 here 0 2))))
+                    (locations (json-ref (answer-to (cdr result) 2) "result"))
+                    (answer (and (vector? locations)
+                              (> (vector-length locations) 0)
+                              (vector-ref locations 0))))
+               (assert-true (and answer #t)
+                 #:name "the compressed file was indexed")
+               (when answer
+                 (assert-equal #:expect (string-append root "/lib.el.gz")
+                   #:got (json-ref answer "uri")
+                   #:name "the jump names the compressed file itself"))))))))
 
     (test "a name the project does not define is found in the standard library"
       ;; The library is a directory of source like any other, handed over by
       ;; the setting a reader who unpacked one somewhere would use.
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (let ((project (string-append directory "/project"))
-                  (library (string-append directory "/library")))
-              (spit (string-append library "/probe.scm")
-                    "(define (make-widget size)\n  (* size 2))\n")
-              (spit (string-append project "/here.scm")
-                    "(make-widget 2)\n")
-              (let* ((root (string-append "file://" project))
-                     (here (string-append root "/here.scm"))
-                     (result (session-when-ready
-                              (list (initialize-with-root
-                                     1 root #:stdlib (list->vector (list library)))
-                                    (open-at here "(make-widget 2)\n")
-                                    (definition-request 2 here 0 2))))
-                     (locations (json-ref (answer-to (cdr result) 2) "result"))
-                     (answer (and (vector? locations)
-                               (> (vector-length locations) 0)
-                               (vector-ref locations 0))))
-                (assert-true (and answer #t)
-                  #:name "the name the project does not define was found")
-                (when answer
-                  (assert-equal #:expect (string-append "file://" library "/probe.scm")
-                    #:got (json-ref answer "uri")
-                    #:name "in the library, not in the project")))))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (let ((project (string-append directory "/project"))
+                   (library (string-append directory "/library")))
+               (spit (string-append library "/probe.scm")
+                     "(define (make-widget size)\n  (* size 2))\n")
+               (spit (string-append project "/here.scm")
+                     "(make-widget 2)\n")
+               (let* ((root (string-append "file://" project))
+                      (here (string-append root "/here.scm"))
+                      (result (session-when-ready
+                               (list (initialize-with-root
+                                      1 root #:stdlib (list->vector (list library)))
+                                     (open-at here "(make-widget 2)\n")
+                                     (definition-request 2 here 0 2))))
+                      (locations (json-ref (answer-to (cdr result) 2) "result"))
+                      (answer (and (vector? locations)
+                                (> (vector-length locations) 0)
+                                (vector-ref locations 0))))
+                 (assert-true (and answer #t)
+                   #:name "the name the project does not define was found")
+                 (when answer
+                   (assert-equal #:expect (string-append "file://" library "/probe.scm")
+                     #:got (json-ref answer "uri")
+                     #:name "in the library, not in the project")))))))))
 
     (test "the highlights mark the declaration apart from the uses"
       (let* ((result (session (list (initialize-request 1)
@@ -1935,84 +1935,84 @@ failing assertion can show what was found instead."
 
     (test "renaming a Scheme file renames its module and the imports of it"
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/util.scm")
-                  "(define-module (app util))\n(define (f) 1)\n")
-            (spit (string-append directory "/user.scm")
-                  "(import (app util))\n(f)\n")
-            (let* ((root (string-append "file://" directory))
-                   (old (string-append root "/util.scm"))
-                   (new (string-append root "/helpers.scm"))
-                   (result (session-when-ready (list (initialize-with-root 1 root)
-                                                     (rename-file-request 2 old new))))
-                   (edit (json-ref (answer-to (cdr result) 2) "result"))
-                   (changes (json-ref edit "documentChanges")))
-              (define (replacement-for uri)
-                (let loop ((at 0))
-                  (if (>= at (vector-length changes))
-                    #f
-                    (let ((change (vector-ref changes at)))
-                      (if (equal? (json-ref (json-ref change "textDocument") "uri")
-                                  uri)
-                        (json-ref (vector-ref (json-ref change "edits") 0)
-                                  "newText")
-                        (loop (+ at 1)))))))
-              (assert-equal #:expect "helpers" #:got (replacement-for new)
-                #:name "the renamed file's module names the new file")
-              (assert-equal #:expect "helpers"
-                #:got (replacement-for (string-append root "/user.scm"))
-                #:name "and the file that imports it names the new module")))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/util.scm")
+                   "(define-module (app util))\n(define (f) 1)\n")
+             (spit (string-append directory "/user.scm")
+                   "(import (app util))\n(f)\n")
+             (let* ((root (string-append "file://" directory))
+                    (old (string-append root "/util.scm"))
+                    (new (string-append root "/helpers.scm"))
+                    (result (session-when-ready (list (initialize-with-root 1 root)
+                                                      (rename-file-request 2 old new))))
+                    (edit (json-ref (answer-to (cdr result) 2) "result"))
+                    (changes (json-ref edit "documentChanges")))
+               (define (replacement-for uri)
+                 (let loop ((at 0))
+                   (if (>= at (vector-length changes))
+                     #f
+                     (let ((change (vector-ref changes at)))
+                       (if (equal? (json-ref (json-ref change "textDocument") "uri")
+                                   uri)
+                         (json-ref (vector-ref (json-ref change "edits") 0)
+                                   "newText")
+                         (loop (+ at 1)))))))
+               (assert-equal #:expect "helpers" #:got (replacement-for new)
+                 #:name "the renamed file's module names the new file")
+               (assert-equal #:expect "helpers"
+                 #:got (replacement-for (string-append root "/user.scm"))
+                 #:name "and the file that imports it names the new module")))))))
 
     (test "renaming an Emacs Lisp file renames its provide and the requires"
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/old.el") "(provide 'old-feature)\n")
-            (spit (string-append directory "/user.el") "(require 'old-feature)\n")
-            (let* ((root (string-append "file://" directory))
-                   (old (string-append root "/old.el"))
-                   (new (string-append root "/helpers.el"))
-                   (result (session-when-ready (list (initialize-with-root 1 root)
-                                                     (rename-file-request 2 old new))))
-                   (edit (json-ref (answer-to (cdr result) 2) "result"))
-                   (changes (json-ref edit "documentChanges")))
-              (define (replacement-for uri)
-                (let loop ((at 0))
-                  (if (>= at (vector-length changes))
-                    #f
-                    (let ((change (vector-ref changes at)))
-                      (if (equal? (json-ref (json-ref change "textDocument") "uri")
-                                  uri)
-                        (json-ref (vector-ref (json-ref change "edits") 0)
-                                  "newText")
-                        (loop (+ at 1)))))))
-              (assert-equal #:expect "helpers" #:got (replacement-for new)
-                #:name "the renamed file provides the new feature")
-              (assert-equal #:expect "helpers"
-                #:got (replacement-for (string-append root "/user.el"))
-                #:name "and the file that requires it asks for the new one")))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/old.el") "(provide 'old-feature)\n")
+             (spit (string-append directory "/user.el") "(require 'old-feature)\n")
+             (let* ((root (string-append "file://" directory))
+                    (old (string-append root "/old.el"))
+                    (new (string-append root "/helpers.el"))
+                    (result (session-when-ready (list (initialize-with-root 1 root)
+                                                      (rename-file-request 2 old new))))
+                    (edit (json-ref (answer-to (cdr result) 2) "result"))
+                    (changes (json-ref edit "documentChanges")))
+               (define (replacement-for uri)
+                 (let loop ((at 0))
+                   (if (>= at (vector-length changes))
+                     #f
+                     (let ((change (vector-ref changes at)))
+                       (if (equal? (json-ref (json-ref change "textDocument") "uri")
+                                   uri)
+                         (json-ref (vector-ref (json-ref change "edits") 0)
+                                   "newText")
+                         (loop (+ at 1)))))))
+               (assert-equal #:expect "helpers" #:got (replacement-for new)
+                 #:name "the renamed file provides the new feature")
+               (assert-equal #:expect "helpers"
+                 #:got (replacement-for (string-append root "/user.el"))
+                 #:name "and the file that requires it asks for the new one")))))))
 
     (test "renaming a Common Lisp file renames no package"
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/old.lisp")
-                  "(defpackage #:old (:use #:cl))\n")
-            (let* ((root (string-append "file://" directory))
-                   (old (string-append root "/old.lisp"))
-                   (new (string-append root "/helpers.lisp"))
-                   (result (session-when-ready (list (initialize-with-root 1 root)
-                                                     (rename-file-request 2 old new)))))
-              (assert-equal #:expect json-null
-                #:got (json-ref (answer-to (cdr result) 2) "result")
-                #:name "a package is not a file, so there is nothing to rename")))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/old.lisp")
+                   "(defpackage #:old (:use #:cl))\n")
+             (let* ((root (string-append "file://" directory))
+                    (old (string-append root "/old.lisp"))
+                    (new (string-append root "/helpers.lisp"))
+                    (result (session-when-ready (list (initialize-with-root 1 root)
+                                                      (rename-file-request 2 old new)))))
+               (assert-equal #:expect json-null
+                 #:got (json-ref (answer-to (cdr result) 2) "result")
+                 #:name "a package is not a file, so there is nothing to rename")))))))
 
     (test "a buffer the editor holds answers for its own file, alone"
       ;; The index is a copy of the file on disk, and an open buffer is that
@@ -2021,117 +2021,117 @@ failing assertion can show what was found instead."
       ;; showing two jump targets where there is one offers a choice that is
       ;; not a choice.
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/lib.scm") def-on-disk)
-            (spit (string-append directory "/here.scm") "(target 1)\n")
-            (let* ((root (string-append "file://" directory))
-                   (lib (string-append root "/lib.scm"))
-                   (here (string-append root "/here.scm"))
-                   (result (session-when-ready
-                            (list (initialize-with-root 1 root)
-                                  (open-at lib def-in-buffer)
-                                  (open-at here "(target 1)\n")
-                                  (definition-request 2 here 0 2))))
-                   (locations (json-ref (answer-to (cdr result) 2) "result")))
-              (assert-equal #:expect 1 #:got (vector-length locations)
-                #:name "one definition, one answer")
-              (when (> (vector-length locations) 0)
-                (assert-equal #:expect 2
-                  #:got (json-ref (start-of (vector-ref locations 0)) "line")
-                  #:name "and the line is the buffer's, not the copy's"))))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/lib.scm") def-on-disk)
+             (spit (string-append directory "/here.scm") "(target 1)\n")
+             (let* ((root (string-append "file://" directory))
+                    (lib (string-append root "/lib.scm"))
+                    (here (string-append root "/here.scm"))
+                    (result (session-when-ready
+                             (list (initialize-with-root 1 root)
+                                   (open-at lib def-in-buffer)
+                                   (open-at here "(target 1)\n")
+                                   (definition-request 2 here 0 2))))
+                    (locations (json-ref (answer-to (cdr result) 2) "result")))
+               (assert-equal #:expect 1 #:got (vector-length locations)
+                 #:name "one definition, one answer")
+               (when (> (vector-length locations) 0)
+                 (assert-equal #:expect 2
+                   #:got (json-ref (start-of (vector-ref locations 0)) "line")
+                   #:name "and the line is the buffer's, not the copy's"))))))))
 
     (test "a mention in a buffer the editor holds is counted once"
       ;; The same rule seen from `references': the file is open, so its text is
       ;; the buffer's, and the copy in the index is not a second mention.
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/lib.scm") def-on-disk)
-            (spit (string-append directory "/here.scm") "(target 1)\n")
-            (let* ((root (string-append "file://" directory))
-                   (lib (string-append root "/lib.scm"))
-                   (here (string-append root "/here.scm"))
-                   (result (session-when-ready
-                            (list (initialize-with-root 1 root)
-                                  (open-at lib def-in-buffer)
-                                  (open-at here "(target 1)\n")
-                                  (references-request 2 here 0 2))))
-                   (locations (json-ref (answer-to (cdr result) 2) "result"))
-                   (definition
-                    (find (lambda (location)
-                            (equal? (json-ref location "uri") lib))
-                          (if (vector? locations)
-                            (vector->list locations)
-                            '()))))
-              (assert-equal #:expect 2 #:got (vector-length locations)
-                #:name "the definition and the one call")
-              (assert-equal #:expect 2
-                #:got (and definition
-                        (json-ref (start-of definition) "line"))
-                #:name "the definition is where the buffer has it")))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/lib.scm") def-on-disk)
+             (spit (string-append directory "/here.scm") "(target 1)\n")
+             (let* ((root (string-append "file://" directory))
+                    (lib (string-append root "/lib.scm"))
+                    (here (string-append root "/here.scm"))
+                    (result (session-when-ready
+                             (list (initialize-with-root 1 root)
+                                   (open-at lib def-in-buffer)
+                                   (open-at here "(target 1)\n")
+                                   (references-request 2 here 0 2))))
+                    (locations (json-ref (answer-to (cdr result) 2) "result"))
+                    (definition
+                      (find (lambda (location)
+                              (equal? (json-ref location "uri") lib))
+                            (if (vector? locations)
+                              (vector->list locations)
+                              '()))))
+               (assert-equal #:expect 2 #:got (vector-length locations)
+                 #:name "the definition and the one call")
+               (assert-equal #:expect 2
+                 #:got (and definition
+                         (json-ref (start-of definition) "line"))
+                 #:name "the definition is where the buffer has it")))))))
 
     (test "a workspace symbol in an open buffer is listed once"
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/lib.scm") def-on-disk)
-            (spit (string-append directory "/here.scm") "(target 1)\n")
-            (let* ((root (string-append "file://" directory))
-                   (lib (string-append root "/lib.scm"))
-                   (here (string-append root "/here.scm"))
-                   (result (session-when-ready
-                            (list (initialize-with-root 1 root)
-                                  (open-at lib def-in-buffer)
-                                  (open-at here "(target 1)\n")
-                                  (workspace-symbol-request 2 "target"))))
-                   (symbols (json-ref (answer-to (cdr result) 2) "result")))
-              (assert-equal #:expect 1 #:got (vector-length symbols)
-                #:name "the outline of the project names it once")))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/lib.scm") def-on-disk)
+             (spit (string-append directory "/here.scm") "(target 1)\n")
+             (let* ((root (string-append "file://" directory))
+                    (lib (string-append root "/lib.scm"))
+                    (here (string-append root "/here.scm"))
+                    (result (session-when-ready
+                             (list (initialize-with-root 1 root)
+                                   (open-at lib def-in-buffer)
+                                   (open-at here "(target 1)\n")
+                                   (workspace-symbol-request 2 "target"))))
+                    (symbols (json-ref (answer-to (cdr result) 2) "result")))
+               (assert-equal #:expect 1 #:got (vector-length symbols)
+                 #:name "the outline of the project names it once")))))))
 
     (test "renaming a file edits an open buffer once"
       ;; Two edits over one range is a `WorkspaceEdit' an editor may refuse
       ;; whole: the rename then does nothing, and the file it was about is left
       ;; half-renamed.
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/util.scm")
-                  "(define-module (app util))\n(define (f) 1)\n")
-            (spit (string-append directory "/user.scm")
-                  "(import (app util))\n(f)\n")
-            (let* ((root (string-append "file://" directory))
-                   (user (string-append root "/user.scm"))
-                   (old (string-append root "/util.scm"))
-                   (new (string-append root "/helpers.scm"))
-                   (result (session-when-ready
-                            (list (initialize-with-root 1 root)
-                                  (open-at user "(import (app util))\n(f)\n")
-                                  (rename-file-request 2 old new))))
-                   (edit (json-ref (answer-to (cdr result) 2) "result"))
-                   (changes (json-ref edit "documentChanges"))
-                   (edits-for
-                    (lambda (uri)
-                      (let loop ((at 0))
-                        (if (>= at (vector-length changes))
-                          #f
-                          (let ((change (vector-ref changes at)))
-                            (if (equal? (json-ref (json-ref change "textDocument")
-                                                  "uri")
-                                        uri)
-                              (json-ref change "edits")
-                              (loop (+ at 1)))))))))
-              (assert-equal #:expect 1
-                #:got (vector-length (edits-for user))
-                #:name "the open buffer is edited once, not once per copy")))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/util.scm")
+                   "(define-module (app util))\n(define (f) 1)\n")
+             (spit (string-append directory "/user.scm")
+                   "(import (app util))\n(f)\n")
+             (let* ((root (string-append "file://" directory))
+                    (user (string-append root "/user.scm"))
+                    (old (string-append root "/util.scm"))
+                    (new (string-append root "/helpers.scm"))
+                    (result (session-when-ready
+                             (list (initialize-with-root 1 root)
+                                   (open-at user "(import (app util))\n(f)\n")
+                                   (rename-file-request 2 old new))))
+                    (edit (json-ref (answer-to (cdr result) 2) "result"))
+                    (changes (json-ref edit "documentChanges"))
+                    (edits-for
+                     (lambda (uri)
+                       (let loop ((at 0))
+                         (if (>= at (vector-length changes))
+                           #f
+                           (let ((change (vector-ref changes at)))
+                             (if (equal? (json-ref (json-ref change "textDocument")
+                                                   "uri")
+                                         uri)
+                               (json-ref change "edits")
+                               (loop (+ at 1)))))))))
+               (assert-equal #:expect 1
+                 #:got (vector-length (edits-for user))
+                 #:name "the open buffer is edited once, not once per copy")))))))
 
     (test "a file created outside the editor is part of the project"
       ;; A build writes a module, or a colleague's branch arrives: the editor
@@ -2139,177 +2139,177 @@ failing assertion can show what was found instead."
       ;; listened to the editor would answer "not defined" about a file it can
       ;; see.
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/here.scm") "(defined-later 1)\n")
-            (let* ((root (string-append "file://" directory))
-                   (here (string-append root "/here.scm"))
-                   (made (string-append root "/made.scm")))
-              (with-live-server
-               root
-               (lambda (send! ask!)
-                 (send! (open-at here "(defined-later 1)\n"))
-                 (send! (definition-request 100 here 0 2))
-                 (assert-equal #:expect '()
-                   #:got (location-uris
-                          (json-ref (ask! 100) "result"))
-                   #:name "nothing defines the name until the file exists")
-                 (spit (string-append directory "/made.scm")
-                       "(define (defined-later x)\n  x)\n")
-                 (send! (watched-change made 1))
-                 (assert-equal #:expect (list made)
-                   #:got (location-uris
-                          (jump-until send! ask! here 0 2 pair?))
-                   #:name "the new file answers the jump, without a restart")))))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/here.scm") "(defined-later 1)\n")
+             (let* ((root (string-append "file://" directory))
+                    (here (string-append root "/here.scm"))
+                    (made (string-append root "/made.scm")))
+               (with-live-server
+                root
+                (lambda (send! ask!)
+                  (send! (open-at here "(defined-later 1)\n"))
+                  (send! (definition-request 100 here 0 2))
+                  (assert-equal #:expect '()
+                    #:got (location-uris
+                           (json-ref (ask! 100) "result"))
+                    #:name "nothing defines the name until the file exists")
+                  (spit (string-append directory "/made.scm")
+                        "(define (defined-later x)\n  x)\n")
+                  (send! (watched-change made 1))
+                  (assert-equal #:expect (list made)
+                    #:got (location-uris
+                           (jump-until send! ask! here 0 2 pair?))
+                    #:name "the new file answers the jump, without a restart")))))))))
 
     (test "a file deleted outside the editor leaves the project"
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/lib.scm") def-on-disk)
-            (spit (string-append directory "/here.scm") "(target 1)\n")
-            (let* ((root (string-append "file://" directory))
-                   (here (string-append root "/here.scm"))
-                   (lib (string-append root "/lib.scm")))
-              (with-live-server
-               root
-               (lambda (send! ask!)
-                 (send! (open-at here "(target 1)\n"))
-                 (send! (definition-request 100 here 0 2))
-                 (assert-equal #:expect (list lib)
-                   #:got (location-uris (json-ref (ask! 100) "result"))
-                   #:name "the definition is in the file that holds it")
-                 (delete-file (string-append directory "/lib.scm"))
-                 (send! (watched-change lib 3))
-                 (assert-equal #:expect '()
-                   #:got (location-uris
-                          (jump-until send! ask! here 0 2 null?))
-                   #:name "and a file that went away stops answering")))))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/lib.scm") def-on-disk)
+             (spit (string-append directory "/here.scm") "(target 1)\n")
+             (let* ((root (string-append "file://" directory))
+                    (here (string-append root "/here.scm"))
+                    (lib (string-append root "/lib.scm")))
+               (with-live-server
+                root
+                (lambda (send! ask!)
+                  (send! (open-at here "(target 1)\n"))
+                  (send! (definition-request 100 here 0 2))
+                  (assert-equal #:expect (list lib)
+                    #:got (location-uris (json-ref (ask! 100) "result"))
+                    #:name "the definition is in the file that holds it")
+                  (delete-file (string-append directory "/lib.scm"))
+                  (send! (watched-change lib 3))
+                  (assert-equal #:expect '()
+                    #:got (location-uris
+                           (jump-until send! ask! here 0 2 null?))
+                    #:name "and a file that went away stops answering")))))))))
 
     (test "a file moved outside the editor is found at its new path"
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/here.scm") "(target 1)\n")
-            (spit (string-append directory "/fresh.scm") def-on-disk)
-            (let* ((root (string-append "file://" directory))
-                   (here (string-append root "/here.scm"))
-                   (fresh (string-append root "/fresh.scm"))
-                   (moved (string-append root "/moved.scm")))
-              (with-live-server
-               root
-               (lambda (send! ask!)
-                 (send! (open-at here "(target 1)\n"))
-                 (send! (definition-request 100 here 0 2))
-                 (assert-equal #:expect (list fresh)
-                   #:got (location-uris (json-ref (ask! 100) "result"))
-                   #:name "the definition is in the file as it was named")
-                 (rename-file (string-append directory "/fresh.scm")
-                              (string-append directory "/moved.scm"))
-                 (send! (renamed-files fresh moved))
-                 (assert-equal #:expect (list moved)
-                   #:got (location-uris
-                          (jump-until send! ask! here 0 2
-                                      (lambda (uris) (member moved uris))))
-                   #:name "and the name answers from where the file is now")))))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/here.scm") "(target 1)\n")
+             (spit (string-append directory "/fresh.scm") def-on-disk)
+             (let* ((root (string-append "file://" directory))
+                    (here (string-append root "/here.scm"))
+                    (fresh (string-append root "/fresh.scm"))
+                    (moved (string-append root "/moved.scm")))
+               (with-live-server
+                root
+                (lambda (send! ask!)
+                  (send! (open-at here "(target 1)\n"))
+                  (send! (definition-request 100 here 0 2))
+                  (assert-equal #:expect (list fresh)
+                    #:got (location-uris (json-ref (ask! 100) "result"))
+                    #:name "the definition is in the file as it was named")
+                  (rename-file (string-append directory "/fresh.scm")
+                               (string-append directory "/moved.scm"))
+                  (send! (renamed-files fresh moved))
+                  (assert-equal #:expect (list moved)
+                    #:got (location-uris
+                           (jump-until send! ask! here 0 2
+                                       (lambda (uris) (member moved uris))))
+                    #:name "and the name answers from where the file is now")))))))))
 
     (test "a jump in a read project answers in milliseconds"
       (with-temp-directory
-       (lambda (directory)
-         (let loop ((n 0))
-           (when (< n 400)
-             (spit (string-append directory (format #f "/file-~a.scm" n))
-                   (format #f "(define (proc-~a x)\n  x)\n" n))
-             (loop (+ n 1))))
-         (let* ((paths (files-under directory))
-                (entries (filter identity (map index-file paths)))
-                (workspace (new-workspace))
-                (here (path->uri (string-append directory "/file-0.scm")))
-                (text "(proc-7 1)\n"))
-           (publish-workspace-index! workspace (index-of-files entries 1)
-                                     'ready (length entries) (length entries))
-           (let* ((start (get-internal-real-time))
-                  (locations (lsp-definition workspace (make-hash-table) here text
-                                             'scheme 3
-                                             #:deadline (make-deadline 100)))
-                  (elapsed (milliseconds-since start)))
-             (assert-true (< elapsed 100)
-               #:name (format #f "answered in ~a ms, under the deadline" elapsed))
-             (assert-equal #:expect 1 #:got (vector-length locations))
-             (assert-contains
-               #:expect (json-ref (vector-ref locations 0) "uri")
-               #:got "file-7.scm"
-               #:name "and it names the file that defines the name"))))))
+        (lambda (directory)
+          (let loop ((n 0))
+            (when (< n 400)
+              (spit (string-append directory (format #f "/file-~a.scm" n))
+                    (format #f "(define (proc-~a x)\n  x)\n" n))
+              (loop (+ n 1))))
+          (let* ((paths (files-under directory))
+                 (entries (filter identity (map index-file paths)))
+                 (workspace (new-workspace))
+                 (here (path->uri (string-append directory "/file-0.scm")))
+                 (text "(proc-7 1)\n"))
+            (publish-workspace-index! workspace (index-of-files entries 1)
+                                      'ready (length entries) (length entries))
+            (let* ((start (get-internal-real-time))
+                   (locations (lsp-definition workspace (make-hash-table) here text
+                                              'scheme 3
+                                              #:deadline (make-deadline 100)))
+                   (elapsed (milliseconds-since start)))
+              (assert-true (< elapsed 100)
+                #:name (format #f "answered in ~a ms, under the deadline" elapsed))
+              (assert-equal #:expect 1 #:got (vector-length locations))
+              (assert-contains
+                #:expect (json-ref (vector-ref locations 0) "uri")
+                #:got "file-7.scm"
+                #:name "and it names the file that defines the name"))))))
 
     (test "a jump answers from the part of the project that is read"
       (with-temp-directory
-       (lambda (directory)
-         (let loop ((n 0))
-           (when (< n 400)
-             (spit (string-append directory (format #f "/file-~a.scm" n))
-                   (format #f "(define (proc-~a x)\n  x)\n" n))
-             (loop (+ n 1))))
-         (let* ((paths (take (files-under directory) 20))
-                (entries (filter identity (map index-file paths)))
-                (workspace (new-workspace))
-                (here (path->uri (string-append directory "/file-0.scm")))
-                (text "(proc-100 1)\n"))
-           (publish-workspace-index! workspace (index-of-files entries 1)
-                                     'partial (length entries) 400)
-           (let* ((start (get-internal-real-time))
-                  (read (lsp-definition workspace (make-hash-table) here text
-                                        'scheme 3
-                                        #:deadline (make-deadline 100)))
-                  (elapsed (milliseconds-since start))
-                  (missing (lsp-definition workspace (make-hash-table) here
-                                           "(proc-1 1)\n" 'scheme 3
-                                           #:deadline (make-deadline 100))))
-             ;; The scan of 400 files has read 20 of them: the jump must answer
-             ;; about those twenty and say nothing about the rest, not wait.
-             (assert-true (< elapsed 100)
-               #:name (format #f "answered in ~a ms from the files read so far"
-                              elapsed))
-             (assert-equal #:expect 1 #:got (vector-length read))
-             (assert-contains #:expect (json-ref (vector-ref read 0) "uri")
-               #:got "file-100.scm"
-               #:name "in the file that was read")
-             (assert-equal #:expect 0 #:got (vector-length missing)
-               #:name "a file not read yet is not guessed at"))))))
+        (lambda (directory)
+          (let loop ((n 0))
+            (when (< n 400)
+              (spit (string-append directory (format #f "/file-~a.scm" n))
+                    (format #f "(define (proc-~a x)\n  x)\n" n))
+              (loop (+ n 1))))
+          (let* ((paths (take (files-under directory) 20))
+                 (entries (filter identity (map index-file paths)))
+                 (workspace (new-workspace))
+                 (here (path->uri (string-append directory "/file-0.scm")))
+                 (text "(proc-100 1)\n"))
+            (publish-workspace-index! workspace (index-of-files entries 1)
+                                      'partial (length entries) 400)
+            (let* ((start (get-internal-real-time))
+                   (read (lsp-definition workspace (make-hash-table) here text
+                                         'scheme 3
+                                         #:deadline (make-deadline 100)))
+                   (elapsed (milliseconds-since start))
+                   (missing (lsp-definition workspace (make-hash-table) here
+                                            "(proc-1 1)\n" 'scheme 3
+                                            #:deadline (make-deadline 100))))
+              ;; The scan of 400 files has read 20 of them: the jump must answer
+              ;; about those twenty and say nothing about the rest, not wait.
+              (assert-true (< elapsed 100)
+                #:name (format #f "answered in ~a ms from the files read so far"
+                               elapsed))
+              (assert-equal #:expect 1 #:got (vector-length read))
+              (assert-contains #:expect (json-ref (vector-ref read 0) "uri")
+                #:got "file-100.scm"
+                #:name "in the file that was read")
+              (assert-equal #:expect 0 #:got (vector-length missing)
+                #:name "a file not read yet is not guessed at"))))))
 
     (test "a jump is answered while a changed buffer is being checked"
       (with-temp-directory
-       (lambda (directory)
-         (with-cache-home
-          directory
-          (lambda ()
-            (spit (string-append directory "/lib.scm")
-                  "(define (target x)\n  x)\n")
-            (let* ((root (string-append "file://" directory))
-                   (here (string-append root "/here.scm"))
-                   (big (string-append "(target 1)\n"
-                                       (apply string-append
-                                              (map (lambda (n)
-                                                     (format #f "(define (v-~a) ~a)\n"
-                                                             n n))
-                                                   (iota 2000)))))
-                   (result (session-when-ready
-                            (list (initialize-with-root 1 root)
-                                  (open-at here "(target 1)\n")
-                                  (change-at here big)
-                                  (definition-request 2 here 0 3))))
-                   (locations (json-ref (answer-to (cdr result) 2) "result")))
-              (assert-true (and (vector? locations) (> (vector-length locations) 0))
-                #:name "the jump still found the project's definition")
-              (assert-contains
-                #:expect (json-ref (vector-ref locations 0) "uri")
-                #:got "lib.scm"
-                #:name "in the file that defines it")))))))
+        (lambda (directory)
+          (with-cache-home
+           directory
+           (lambda ()
+             (spit (string-append directory "/lib.scm")
+                   "(define (target x)\n  x)\n")
+             (let* ((root (string-append "file://" directory))
+                    (here (string-append root "/here.scm"))
+                    (big (string-append "(target 1)\n"
+                                        (apply string-append
+                                               (map (lambda (n)
+                                                      (format #f "(define (v-~a) ~a)\n"
+                                                              n n))
+                                                    (iota 2000)))))
+                    (result (session-when-ready
+                             (list (initialize-with-root 1 root)
+                                   (open-at here "(target 1)\n")
+                                   (change-at here big)
+                                   (definition-request 2 here 0 3))))
+                    (locations (json-ref (answer-to (cdr result) 2) "result")))
+               (assert-true (and (vector? locations) (> (vector-length locations) 0))
+                 #:name "the jump still found the project's definition")
+               (assert-contains
+                 #:expect (json-ref (vector-ref locations 0) "uri")
+                 #:got "lib.scm"
+                 #:name "in the file that defines it")))))))
 
     (test "workspace/symbol searches the buffers the editor has open"
       (let* ((result (session (list (initialize-request 1)

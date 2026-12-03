@@ -525,12 +525,54 @@ without a closer: the reader never invents a `)'."
         [else (advance! r)])
       (literal-node r start (reader-index r) 'character))))
 
+(define (octal-digit? c)
+  "Return @code{#t} when @var{c} is an octal digit."
+  (and c (memv c '(#\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7)) #t))
+
+(define (read-elisp-escape-body r)
+  "Read the part of an Emacs Lisp character escape after its modifiers.
+
+`?\\034' is one octal escape of up to three digits, `?\\x41' one hexadecimal
+escape of any length, `?\\u00e9' exactly four hex digits, `?\\U0001F600'
+exactly eight, and `?\\^I' a caret and the character it controls.  Everything
+else -- `?\\n', `?\\\\', `?\\s' -- is one character, and the text is kept as
+written."
+  (let ((c (peek r)))
+    (cond
+      [(not c) #f]
+      [(eqv? c #\^)
+       ;; `?\^I' is control-I: a `^' and the character it applies to.
+       (advance! r)
+       (unless (at-end? r) (advance! r))]
+      [(and (memv c '(#\x #\X)) (hex-digit? (peek-at r 1)))
+       (advance! r)
+       (while (hex-digit? (peek r)) (advance! r))]
+      [(and (eqv? c #\u) (hex-digit? (peek-at r 1)))
+       (advance! r)
+       (let loop ((left 4))
+         (when (and (> left 0) (hex-digit? (peek r)))
+           (advance! r)
+           (loop (- left 1))))]
+      [(and (eqv? c #\U) (hex-digit? (peek-at r 1)))
+       (advance! r)
+       (let loop ((left 8))
+         (when (and (> left 0) (hex-digit? (peek r)))
+           (advance! r)
+           (loop (- left 1))))]
+      [(octal-digit? c)
+       (let loop ((left 3))
+         (when (and (> left 0) (octal-digit? (peek r)))
+           (advance! r)
+           (loop (- left 1))))]
+      [else (advance! r)])))
+
 (define (read-elisp-char-literal r)
   "Read an Emacs Lisp character literal: ?a, ?\\n, ?\\C-x, ?\\M-\\C-x, ?\\s.
 
 The syntax is a `?' followed by either one character or a backslash escape,
-which may carry the case and meta modifiers the manual documents.  The text
-is kept exactly as it was written."
+which may carry the case and meta modifiers the manual documents, and may name
+its character by an octal, hexadecimal or Unicode escape.  The text is kept
+exactly as it was written."
   (let ((start (reader-index r)))
     (advance! r) ; the ?
     (if (eqv? (peek r) #\\)
@@ -545,17 +587,7 @@ is kept exactly as it was written."
               (advance-by! r 2)
               (when (eqv? (peek r) #\\) (advance! r))
               (loop))))
-        (let ((c (peek r)))
-          (cond
-            [(not c) #f]
-            [(eqv? c #\^)
-             ;; `?\^I' is control-I: a `^' and the character it applies to.
-             ;; Every other escape is one character -- `?\\' is a backslash
-             ;; and ends there -- so consuming two would eat the delimiter
-             ;; after it and leave the form unterminated.
-             (advance! r)
-             (unless (at-end? r) (advance! r))]
-            [else (advance! r)])))
+        (read-elisp-escape-body r))
       ;; a plain character literal: ?a, ?(, ?\s
       (unless (at-end? r) (advance! r)))
     (literal-node r start (reader-index r) 'character)))
@@ -642,6 +674,21 @@ get right and what a symbol named `\\(' depends on."
       (advance! r))
     (atom-node r start (reader-index r))))
 
+(define (atom-name r text)
+  "Return the name @var{text} compares by in @var{r}'s dialect.
+
+The Common Lisp reader upcases a name unless it is quoted, so `run', `Run'
+and `RUN' are one symbol to SBCL.  The source spelling is kept in the atom's
+value -- the reader never respells a token -- and the name is what a
+definition, a reference or a form's operator is matched by.  It is folded to
+lower case, which is the case this program's own tables are written in; a name
+written with a bar or an escape is taken as written, because the reader cannot
+promise what the escaping means without expanding it."
+  (if (and (eq? (reader-dialect r) 'cl)
+        (not (string-any (lambda (c) (memv c '(#\| #\\))) text)))
+    (string-downcase text)
+    text))
+
 (define (atom-node r start end)
   "Classify the text from @var{start} to @var{end} and return its node."
   (let* ((text (substring (reader-source r) start end))
@@ -665,18 +712,20 @@ get right and what a symbol named `\\(' depends on."
                     (char=? (string-ref text 0) #\:))
                   'keyword]
                  [else 'symbol]))
+         (name (and (memq type '(symbol keyword)) (atom-name r text)))
          ;; a package prefix is Common Lisp's; Scheme keeps the same field for
          ;; Guile's `#:keyword' spelling, which the checkers read as the name
          ;; without its `#:'.  In Racket `:height' and `foo:bar' are ordinary
          ;; identifiers, so nothing is a marker there.
          (marker (and (eq? type 'symbol)
                    (not (eq? (reader-dialect r) 'racket))
-                   (package-marker-of text))))
+                   (package-marker-of (or name text)))))
     (make-node 'atom text
                (index->location r start)
                (index->location r end)
                (append (list (cons 'atom-type type)
                              (cons 'value number))
+                       (if name (list (cons 'name name)) '())
                        (if marker (list (cons 'package-marker marker)) '())))))
 
 (define (package-marker-of text)
@@ -1042,6 +1091,36 @@ can execute.  Anything else before it means this is not the header."
                           (substring before (+ newline 1))))))]
       [else #f])))
 
+(define (elisp-radix-literal? r)
+  "Return @code{#t} when @var{r} is at an Emacs Lisp radix integer.
+
+Emacs Lisp writes `#b1010', `#o101', `#x41' and `#16r1f'; all four are one
+atom, and the `#' that starts them is a delimiter in that dialect, so the
+ordinary atom reader would stop at it."
+  (let ((c (peek-at r 1)))
+    (cond
+      [(memv c '(#\b #\B #\o #\O #\x #\X))
+       (let ((digit (peek-at r 2)))
+         (and digit (char-numeric? digit)))]
+      [else
+        (let loop ((i 2))
+          (let ((digit (peek-at r i)))
+            (cond
+              [(and digit (char-numeric? digit)) (loop (+ i 1))]
+              [(and digit (memv digit '(#\r #\R))) #t]
+              [else #f])))])))
+
+(define (read-elisp-radix-literal r)
+  "Read an Emacs Lisp radix integer as one atom, kept as written."
+  (let ((start (reader-index r)))
+    (advance! r) ; the #
+    (let loop ()
+      (let ((c (peek r)))
+        (when (and c (not (atom-delimiter? r c)))
+          (advance! r)
+          (loop))))
+    (atom-node r start (reader-index r))))
+
 (define (read-hash r)
   (let ((start (reader-index r))
         (c (peek-at r 1)))
@@ -1085,6 +1164,8 @@ can execute.  Anything else before it means this is not the header."
       [(eqv? c #\<) (read-unreadable r)]
       [(eqv? c #\!) (read-bang r)]
       [(eqv? c #\\) (read-char-literal r)]
+      [(and (eq? (reader-dialect r) 'elisp) (elisp-radix-literal? r))
+       (read-elisp-radix-literal r)]
       [else (read-hash-token r)])))
 
 ;;; ===== The dispatch =====

@@ -436,7 +436,7 @@ and is left out; nothing in the index is about it."
   "Return @code{#t} when an open buffer answers for @var{path} instead."
   (and open (hash-ref open path)))
 
-(define* (index-sites index name dialect #:key (open #f))
+(define* (index-sites index name dialect #:key (open #f) (package #f))
   "Return @code{(uri text definition)} for @var{name}'s file-level definitions.
 
 Only the files whose remembered names include @var{name} are looked at, and a
@@ -445,7 +445,8 @@ snapshot, or not at all until the indexer has the file.  That is what keeps
 the answer to a request independent of the size of the project.
 
 @var{open} is the paths the editor holds a buffer for, and they are not
-answered from here: the buffer is the authority on its own text."
+answered from here: the buffer is the authority on its own text.  @var{package},
+when given, keeps only the definitions written in that package."
   (let ((sites '()))
     (for-each
      (lambda (entry)
@@ -455,7 +456,9 @@ answered from here: the buffer is the authority on its own text."
          (for-each
           (lambda (definition)
             (when (and (not (definition-scope definition))
-                    (string=? name (definition-name definition)))
+                    (string=? name (definition-name definition))
+                    (or (not package)
+                      (equal? package (definition-package definition))))
               (set! sites
                     (cons (list (path->uri (indexed-file-path entry))
                                 (indexed-file-text entry) definition)
@@ -545,21 +548,24 @@ copy's."
   "Return the files of the current index, by path."
   (index-files (workspace-index workspace)))
 
-(define* (workspace-definition-sites workspace name dialect #:key (open #f))
+(define* (workspace-definition-sites workspace name dialect #:key (open #f) (package #f))
   "Return @code{(uri text definition)} for every file-level definition of @var{name}."
-  (index-sites (workspace-index workspace) name dialect #:open open))
+  (index-sites (workspace-index workspace) name dialect
+               #:open open #:package package))
 
 (define* (workspace-names workspace dialect #:key (open #f))
   "Return the names the workspace defines in @var{dialect}, without repeats."
   (index-names-of (workspace-index workspace) dialect #:open open))
 
-(define (document-definition-sites documents name dialect except-uri)
+(define* (document-definition-sites documents name dialect except-uri
+                                    #:key (package #f))
   "Return open buffers that define @var{name}, skipping @var{except-uri}.
 
 A buffer is read from the parse it already has.  One that has none -- it was
 opened and never parsed, or the text changed under the parse -- is skipped
 rather than parsed here: the lint worker fills that parse in a moment, and the
-answer to a jump is allowed to be partial until it does."
+answer to a jump is allowed to be partial until it does.  @var{package}, when
+given, keeps only one package's definition of the name."
   (let ((sites '()))
     (hash-for-each
      (lambda (uri document)
@@ -573,7 +579,7 @@ answer to a jump is allowed to be partial until it does."
                       (cons (list uri (document-text document) definition) sites)))
               (filter (lambda (definition)
                         (not (definition-scope definition)))
-                      (definitions-by-name ast name)))))))
+                      (definitions-by-name ast name #:package package)))))))
      documents)
     (reverse sites)))
 
@@ -660,12 +666,15 @@ is most entitled to shadow with a definition of its own."
     (cond
       [local (list (list uri text local))]
       [else
-        (let ((name (resolve-name ast index)))
+        (let ((name (resolve-name ast index))
+              (package (symbol-package-at ast index)))
           (if (not name)
             '()
-            (append (document-definition-sites documents name dialect uri)
+            (append (document-definition-sites documents name dialect uri
+                                               #:package package)
                     (workspace-definition-sites
-                     workspace name dialect #:open (open-paths documents))
+                     workspace name dialect
+                     #:open (open-paths documents) #:package package)
                     (if (deadline-expired? deadline) '()
                       ((current-stdlib) dialect name)))))])))
 
@@ -737,7 +746,9 @@ lives."
          (name (or (and ast (resolve-name ast index))
                  (symbol-at-index text index)))
          (definition (and ast name (resolve-definition ast index)))
-         (scope (and definition (definition-scope definition))))
+         (scope (and definition (definition-scope definition)))
+         (package (or (and definition (definition-package definition))
+                    (and ast (symbol-package-at ast index)))))
     (cond
       [(not name) (vector)]
       [scope
@@ -765,7 +776,7 @@ lives."
                                   (ast-of-text site-text dialect)))
                       (declarations
                        (map (lambda (candidate) (definition-index candidate))
-                            (definitions-by-name site-ast name))))
+                            (definitions-by-name site-ast name #:package package))))
                  (for-each
                   (lambda (node)
                     (unless (and (not include-declaration)
@@ -773,19 +784,22 @@ lives."
                       (set! locations
                             (cons (reference-location site-uri site-text node)
                                   locations))))
-                  (occurrences-of site-ast name)))))
+                  (occurrences-of site-ast name #:package package)))))
            (project-texts workspace documents uri text dialect))
           (list->vector (reverse locations)))])))
 
 (define (lsp-document-highlights text dialect index)
   "Return every mention of the symbol at @var{index} in @var{text}."
   (let* ((ast (ast-of-text text dialect))
-         (name (resolve-name ast index)))
+         (name (resolve-name ast index))
+         (definition (and name (resolve-definition ast index)))
+         (package (or (and definition (definition-package definition))
+                    (symbol-package-at ast index))))
     (if (not name)
       (vector)
       (let ((declarations
-             (map (lambda (definition) (definition-index definition))
-                  (definitions-by-name ast name))))
+             (map (lambda (candidate) (definition-index candidate))
+                  (definitions-by-name ast name #:package package))))
         (list->vector
          (map (lambda (node)
                 (json-object
@@ -793,7 +807,7 @@ lives."
                  ;; 2 is a read, 3 a write: the declaration is where the name
                  ;; is written, and its mentions are where it is read.
                  (field "kind" (if (memv (form-start node) declarations) 3 2))))
-              (occurrences-of ast name)))))))
+              (occurrences-of ast name #:package package)))))))
 
 (define (symbol-detail definition text)
   "Return the first line of a definition's form, as an outline shows it."
@@ -1001,7 +1015,10 @@ The buffer the rename started in carries the version it was computed from, so
 an editor will not apply the edit over typing that arrived in the meantime."
   (let* ((ast (ast-of-text text dialect))
          (name (resolve-name ast index))
-         (scope (and name (definition-scope (resolve-definition ast index)))))
+         (definition (and name (resolve-definition ast index)))
+         (scope (and definition (definition-scope definition)))
+         (package (or (and definition (definition-package definition))
+                    (symbol-package-at ast index))))
     (if (not name)
       (json-object (field "documentChanges" (vector)))
       (let ((changes '()))
@@ -1036,7 +1053,8 @@ an editor will not apply the edit over typing that arrived in the meantime."
              (let ((site-uri (car site))
                    (site-text (cadr site)))
                (add-change site-uri site-text
-                           (occurrences-of (ast-of-text site-text dialect) name)
+                           (occurrences-of (ast-of-text site-text dialect) name
+                                           #:package package)
                            (and version (string=? site-uri uri) version))))
            (project-texts workspace documents uri text dialect)))
         (json-object (field "documentChanges" (list->vector (reverse changes))))))))
@@ -1207,7 +1225,9 @@ are the wrong places to look first and the wrong places to look only."
   (let ((sites (definition-sites workspace documents uri text dialect index)))
     (or (and (pair? sites) sites)
       (let ((name (resolve-name ast index)))
-        (let ((local (and name (top-level-definition ast name))))
+        (let ((local (and name (top-level-definition
+                                ast name
+                                #:package (symbol-package-at ast index)))))
           (and local (list (list uri text local))))))))
 
 (define* (lsp-signature-help workspace documents uri text dialect index)
@@ -1798,8 +1818,9 @@ is the only order a call and a formal list share."
     (lambda (node ancestors)
       (let ((head (and (node-list? node) (node-head node))))
         (and head (node-atom? head) (eq? (node-atom-type head) 'symbol)
-          (let* ((name (node-value head))
-                 (definition (top-level-definition ast name))
+          (let* ((name (symbol-name head))
+                 (definition (top-level-definition ast name
+                                                   #:package (symbol-package head)))
                  (form (and definition (definition-form definition)))
                  (formals-node (and form (pair? (form-arguments form))
                                  (car (form-arguments form))))

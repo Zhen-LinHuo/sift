@@ -13,6 +13,7 @@
 (define-module (tests checkers predicate-name)
   #:declarative? #t
   #:use-module (veritas veritas)
+  #:use-module (sift records)
   #:use-module (sift lint)
   #:use-module (tests helpers)
   #:export (spec))
@@ -43,6 +44,15 @@
     (test "Emacs Lisp reports a name with neither suffix"
       (assert-warnings #:source "(defun string-empty (s) (= 0 (string-length s)))\n"
                        #:dialect 'elisp #:checker 'predicate-name #:expect '((1 8))))
+
+    (test "Common Lisp asks for `-p`, not Scheme's `?`"
+      (let ((warnings (warnings-of "(defun positive (x) (> x 0))\n"
+                                   #:dialect 'cl #:checker 'predicate-name)))
+        (assert-warning-count #:source "(defun positive (x) (> x 0))\n"
+                              #:dialect 'cl #:checker 'predicate-name #:count 1)
+        (assert-true (and (string-contains (lint-warning-message (car warnings))
+                                           "positive-p") #t)
+          #:name "the advice is the Common Lisp suffix")))
 
     (test "a docstring is not the returned value"
       (assert-warnings #:source "(define (positive x)\n  \"Return true if X is positive.\"\n  (> x 0))\n"

@@ -726,7 +726,7 @@ compare the same way: a checker asking whether a clause is an export clause
 should not have to know which spelling the author used."
   (and node
     (node-atom? node)
-    (let ((value (node-value node))
+    (let ((value (node-name node))
           (type (node-atom-type node))
           (marker (node-package-marker node)))
       (cond
@@ -746,14 +746,14 @@ should not have to know which spelling the author used."
   (and node
     (node-atom? node)
     (eq? (node-atom-type node) 'symbol)
-    (string=? (node-value node) (symbol->string name))))
+    (string=? (node-name node) (symbol->string name))))
 
 (define (keyword-atom? node name)
   "Return @code{#t} when @var{node} is the keyword @code{:name}."
   (and node
     (node-atom? node)
     (eq? (node-atom-type node) 'keyword)
-    (string=? (node-value node) (string-append ":" (symbol->string name)))))
+    (string=? (node-name node) (string-append ":" (symbol->string name)))))
 
 (define (string-atom? node)
   (and node (node-atom? node) (eq? (node-atom-type node) 'string)))

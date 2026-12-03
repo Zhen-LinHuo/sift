@@ -897,9 +897,20 @@ dynamic binding, which changes what a closure captures.
 | SIFT072 | ecase-otherwise       | warning  | a default clause in `ecase`, which turns off its check     |
 | SIFT073 | mixed-lambda-list     | warning  | a lambda list with both `&optional` and `&key`             |
 
-*SIFT027* is the Common Lisp half of the community-style decision: the Google
-Common Lisp style guide keeps the closer on the last line, and so does every
-Lisp file seen in practice.
+*SIFT025* reads the exports of the project's `defpackage`, across the files
+beside the one being linted, because the guide assumes the layout every Common
+Lisp project uses -- `package.lisp` defines the package, `impl.lisp` holds the
+code -- and a rule that read only the file it was linting never saw the export
+list at all.
+
+*SIFT027* is sift's own preference, not a rule the Google Common Lisp style
+guide states: the closer stays on the last line because that is how the code
+sift formats is written, and a rule that put it on a line of its own would
+reformat every file that agrees with the style.  A project that writes the
+closer on its own line sets `style: dangling` for the formatter and lists
+`dangling-paren` in `exclude-checkers` for the linter; the rule is a warning
+rather than an info because the fix is mechanical -- `sift format` performs
+it -- even though `sift lint --fix` has no edit for it.
 
 *SIFT029* is the only rule silent by default: LOOP accepts both `for` and
 `:for`, communities differ, and a rule that fires on half the world's `loop`
@@ -932,6 +943,9 @@ record's own vocabulary.
 | SIFT085 | package-description-literal | warning  | a description built rather than written as one string     |
 | SIFT086 | sha256-base32               | warning  | a `sha256` that is not `(base32 "...")` of 52 characters |
 | SIFT087 | inputs-label-alist          | warning  | an input list written as a labelled alist                  |
+| SIFT096 | arguments-quoted            | info     | a package `arguments` field written as a quoted list      |
+| SIFT097 | inputs-modify               | info     | `assoc-ref` or `alist-delete` on a package's inputs        |
+| SIFT098 | origin-git-source           | info     | a `url-fetch` origin whose home page is a Git host         |
 
 The gexp rules are written on the reader's shape rather than on a guess
 about evaluation, which is what makes them decidable.  *SIFT077* is the
@@ -1064,7 +1078,7 @@ of the file has been read.
 | SIFT089 | string-literal-argument   | warning  | a number or boolean where the operator's convention says a string |
 | SIFT090 | number-literal-argument   | warning  | a string passed to an operator whose arguments are numbers |
 | SIFT091 | unused-import-from        | info     | a `:import-from` name the file never uses              |
-| SIFT092 | eq-non-symbol             | warning  | `eq`/`eq?` of a literal that identity cannot decide     |
+| SIFT092 | eq-non-symbol             | warning  | `memq`/`assq` of a literal that identity cannot decide  |
 
 *Reading, not inference.*  A type system would answer all five and cost a
 compiler, and a language server that guessed would be wrong in the one place a

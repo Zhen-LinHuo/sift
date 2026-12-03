@@ -58,6 +58,18 @@
        #:expect "(let ((a 1)\n      (b 2))\n  (+ a b))\n"
        #:got (format-string "(let ((a 1)\n(b 2))\n(+ a b))\n")))
 
+    (test "indentation can be written with tabs"
+      ;; eight columns is one tab, and the remainder is spaces, so a
+      ;; tab-indented tree is formatted without the whole file becoming a diff
+      (assert-same-text
+       #:expect "(define (f)\n  (let ((a 1))\n    (let ((b 2))\n      (when a\n\t(list a b)))))\n"
+       #:got (format-string "(define (f)\n (let ((a 1))\n (let ((b 2))\n (when a\n (list a b)))))\n"
+                            #:indent-char 'tab))
+      (assert-same-text
+       #:expect "(define (f)\n  (let ((a 1))\n    (let ((b 2))\n      (when a\n\t(list a b)))))\n"
+       #:got (format-string "(define (f)\n  (let ((a 1))\n    (let ((b 2))\n      (when a\n\t(list a b)))))\n"
+                            #:indent-char 'tab)))
+
     (test "a vector's elements line up under its first, symbol or not"
       ;; `#(foo bar)' is a literal that holds two symbols; the formatter must
       ;; not read it as a call to `foo' and line `baz' up under `bar'.
@@ -114,6 +126,19 @@
       (assert-same-text
        #:expect "(my-macro\n a)\n"
        #:got (format-string "(my-macro\n          a)\n")))
+
+    ;; The forms Guix's .dir-locals.el gives a `scheme-indent-function'
+    ;; property, and the body two columns in that `guix style' and Emacs put
+    ;; there.  The generic rule would line the body up under `(package-inputs'
+    ;; instead.
+    (test "Guix's own macros indent their bodies two columns in"
+      (for-each
+       (lambda (form)
+         (assert-same-text
+          #:expect (format #f "(~a (x)\n  (body))\n" form)
+          #:got (format-string (format #f "(~a (x)\n(body))\n" form))))
+       '(modify-inputs substitute-keyword-arguments call-with-prompt
+          call-with-port test-eq with-fluids match-record)))
 
     (test "a blank line inside a form is kept, but a run is collapsed to two"
       (assert-same-text

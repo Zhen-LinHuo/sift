@@ -48,6 +48,22 @@
       (assert-warnings #:source "(eqv? a 3)\n" #:checker 'eq-on-literal
                        #:expect '()))
 
+    (test "Common Lisp is told the predicates it has, and gets the fix"
+      (assert-fix #:source "(eq x 1)\n" #:checker 'eq-on-literal
+                  #:dialect 'cl #:expected "(eql x 1)\n")
+      (assert-fix #:source "(eq x \"a\")\n" #:checker 'eq-on-literal
+                  #:dialect 'cl #:expected "(equal x \"a\")\n")
+      (assert-fixes-to-nothing #:source "(eq x 1)\n" #:checker 'eq-on-literal
+                               #:dialect 'cl))
+
+    (test "eq on a literal is one finding, not two"
+      ;; `eq-on-literal` and `eq-non-symbol` overlapped here, and the two
+      ;; messages gave different advice for the same mistake.
+      (assert-warning-count #:source "(eq x 1)\n" #:checker 'eq-on-literal
+                            #:dialect 'cl #:count 1)
+      (assert-warnings #:source "(eq x 1)\n" #:checker 'eq-non-symbol
+                       #:dialect 'cl #:expect '()))
+
     (test "a cond with clauses after else is reported"
       (assert-warning-count
        #:source "(cond (a 1) (else 2) (b 3))\n"

@@ -145,10 +145,17 @@ lowercase one, which is camelCase and not Lisp."
       eq eql equal null atom consp listp stringp numberp symbolp functionp
       zerop evenp oddp plusp minusp endp))
 
+(define (predicate-suffix dialect)
+  "Return the suffix @var{dialect} gives a predicate: `-p' or `?'."
+  (if (memq dialect '(elisp cl)) "-p" "?"))
+
 (define (predicate-name-of? node dialect)
-  "Return @code{#t} when the name of @var{node} says it is a predicate."
+  "Return @code{#t} when the name of @var{node} says it is a predicate.
+
+Both conventions are accepted in every dialect, because a name is the
+author's; what the message asks for is the dialect's own suffix."
   (let* ((name (symbol-text (definition-name-node node)))
-         (suffix (if (eq? dialect 'elisp) "-p" "?")))
+         (suffix (predicate-suffix dialect)))
     (and name
       (or (string-suffix? "?" name)
         (string-suffix? "-p" name)
@@ -190,7 +197,7 @@ is a predicate, and one whose last form is `(list x)' is not."
                                         (format #f "`~a` returns a boolean; name it `~a~a`"
                                                 (symbol-text (definition-name-node node))
                                                 (symbol-text (definition-name-node node))
-                                                (if (eq? dialect 'elisp) "-p" "?"))
+                                                (predicate-suffix dialect))
                                         (node-start (definition-name-node node)))
                      warnings))))
      ast)
@@ -203,7 +210,7 @@ is a predicate, and one whose last form is `(list x)' is not."
            predicate-name-warnings
            #:severity 'info
            #:example '((input . "(define (positive x) (> x 0))")
-                       (fix . "no automatic fix; rename it to `positive?`"))))
+                       (fix . "no automatic fix; rename it to `positive?` (or `positive-p` in Emacs Lisp and Common Lisp)"))))
 
 ;;; ===== special-variable-name =====
 

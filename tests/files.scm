@@ -28,12 +28,12 @@
 (define* (filter-of yaml)
   "Return the file-filter a configuration file sets, read from @var{yaml}."
   (with-temp-directory
-   (lambda (directory)
-     (let ((path (string-append directory "/sift.yaml")))
-       (spit path yaml)
-       (call-with-values
-         (lambda () (load-config #:cli '() #:config-file path #:trust #t))
-         (lambda (config layers) (config-ref config 'file-filter)))))))
+    (lambda (directory)
+      (let ((path (string-append directory "/sift.yaml")))
+        (spit path yaml)
+        (call-with-values
+          (lambda () (load-config #:cli '() #:config-file path #:trust #t))
+          (lambda (config layers) (config-ref config 'file-filter)))))))
 
 (define (spec)
   (suite "files: extensions and filters"

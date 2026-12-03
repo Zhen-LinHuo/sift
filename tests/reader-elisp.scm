@@ -46,6 +46,23 @@
       (assert-equal #:expect '("?\\M-\\C-x")
         #:got (read-elisp "?\\M-\\C-x")))
 
+    (test "an escape with digits is one character literal"
+      ;; Emacs reads these as integers and characters: the escape is not a
+      ;; prefix over the digits, and splitting it changes the datum.
+      (assert-equal #:expect '("?\\034" "?\\x41" "?\\u00e9" "?\\U0001F600")
+        #:got (read-elisp "?\\034 ?\\x41 ?\\u00e9 ?\\U0001F600")))
+
+    (test "a radix integer is one atom"
+      (assert-equal #:expect '("#x10FFFF" "#b1010" "#o101" "#16r1f" "#36rZZ")
+        #:got (map node-value
+                   (filter node-atom?
+                           (read-elisp-ast
+                            "#x10FFFF #b1010 #o101 #16r1f #36rZZ")))))
+
+    (test "a radix integer and a digit escape survive the round trip"
+      (let ((source "(defvar ctrl-c-replacement ?\\034)\n(defvar latin-a ?\\x41)\n(defvar max-code #x10FFFF)\n(defvar bits #b00000000)\n"))
+        (assert-same-text #:expect source #:got (round-trip source))))
+
     (test "a function quote is a prefix, like a quote"
       (assert-equal #:expect '((function foo) (quote bar))
         #:got (read-elisp "#'foo 'bar")))
@@ -54,8 +71,8 @@
       ;; a string atom keeps its quotes: the reader never decodes an escape,
       ;; so what comes back is the text the author typed
       (assert-equal #:expect '((defun add (a b)
-                                      "\"Add A and B.\""
-                                      (+ a b)))
+                                 "\"Add A and B.\""
+                                 (+ a b)))
         #:got (read-elisp "(defun add (a b)\n  \"Add A and B.\"\n  (+ a b))")))
 
     (test "vectors are read as vectors"

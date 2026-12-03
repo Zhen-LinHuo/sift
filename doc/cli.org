@@ -24,6 +24,7 @@ sift fix            [OPTIONS] [FILE...]     # lint --fix
 sift ci             [OPTIONS] [FILE...]     # check + lint, for pipelines
 sift lsp                                    # a language server on stdin/stdout
 sift list-checkers  [--dialect DIALECT]
+sift indent-rules   [--dialect DIALECT] [--emacs]
 sift explain        CHECKER-NAME
 sift config         show | explain | trust
 sift install-hooks  [--force]
@@ -33,6 +34,12 @@ sift version
 
 ~sift --help~ prints a synopsis of the same commands, so the program states
 its own interface.
+
+~sift indent-rules --dialect=D~ prints dialect ~D~'s indentation table;
+~--emacs~ prints the `scheme-indent-function`, `lisp-indent-function` or
+`common-lisp-indent-function` properties that make Emacs's ~TAB~ produce the
+same columns, which is how a project gives the editor and the formatter one
+authority.
 
 Given neither a file argument nor ~--stdin~, ~format~, ~lint~ and ~check~
 read standard input, in the manner of a filter.  With ~--stdin~, at most one
@@ -71,6 +78,7 @@ counterpart, over which the command line takes precedence.
 | ~--blank-lines~            | format                          | preserve, or one blank line between top-level forms                   |
 | ~--line-length N~          | format, lint                    | Soft line limit (96, or 80 for Emacs Lisp)                            |
 | ~--indent N~               | format                          | Indentation width (default 2)                                         |
+| ~--indent-char~            | format                          | space or tab, for leading indentation (default ~space~)               |
 | ~--comment-align~          | format                          | Line up contiguous inline comments                                    |
 | ~--file-filter~, ~-p~      | format, lint, check, ci         | Only read files matching these globs when walking a directory         |
 | ~--no-color~               | all                             | No ANSI colour (also honours ~NO_COLOR~ and a non-tty stdout)         |

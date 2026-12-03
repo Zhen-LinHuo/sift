@@ -277,7 +277,7 @@
 (define (keyword-name-of node)
   (and (node-atom? node)
     (eq? (node-atom-type node) 'keyword)
-    (node-value node)))
+    (node-name node)))
 
 (define (duplicate-keyword-warnings ast source dialect)
   (let ((warnings '()))
@@ -324,10 +324,10 @@
   "Return the name a binding binds, or @code{#f}."
   (cond
     [(node-atom? binding)
-     (and (eq? (node-atom-type binding) 'symbol) (node-value binding))]
+     (and (eq? (node-atom-type binding) 'symbol) (node-name binding))]
     [(and (node-list? binding) (pair? (node-elements binding)))
      (let ((head (car (node-elements binding))))
-       (and (node-atom? head) (node-value head)))]
+       (and (node-atom? head) (node-name head)))]
     [else #f]))
 
 (define (duplicate-binding-warnings ast source dialect)

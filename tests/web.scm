@@ -341,41 +341,41 @@ as JSON, so what comes back is what the page draws, not a second implementation
 of it in Scheme.  Each token is @code{(kind . text)}, with @code{#f} for the
 spacing between them."
   (with-temp-directory
-   (lambda (directory)
-     (let* ((sample (string-append directory "/sample.txt"))
-            (harness (string-append directory "/harness.mjs"))
-            (out-file (string-append directory "/tokens.json"))
-            (err-file (string-append directory "/tokens.err")))
-       (spit sample text)
-       (spit harness
-             (format #f
-                     (string-append
-                      "import { tokenize } from ~s;\n"
-                      "import { readFileSync } from \"node:fs\";\n"
-                      "const [dialect, path] = process.argv.slice(2);\n"
-                      "process.stdout.write(\n"
-                      "  JSON.stringify(tokenize(readFileSync(path, \"utf8\"), dialect)));\n")
-                     (string-append "file://" (web-file "highlight.js"))))
-       (let* ((command (format #f "~a ~a ~a ~a > ~a 2> ~a; echo $?"
-                               (node-program) harness dialect sample out-file err-file))
-              (status (call-with-input-string
-                        (let ((port (open-input-pipe command)))
-                          (let ((answer (read-line port)))
-                            (close-pipe port)
-                            (or answer "1")))
-                        read)))
-         ;; Asserted rather than raised, the way `answer-over-compat' does it: a
-         ;; highlighter that did not run is a test that fails with node's own
-         ;; complaint attached, not a suite that stops with a backtrace.
-         (assert-equal #:expect 0 #:got status
-           #:name (format #f "the highlighter runs under node (~a)" dialect))
-         (map (lambda (token)
-                (cons (let ((kind (json-ref token "kind")))
-                        (and (string? kind) kind))
-                      (json-ref token "text")))
-              (if (zero? status)
-                (vector->list (json-read (slurp out-file)))
-                '())))))))
+    (lambda (directory)
+      (let* ((sample (string-append directory "/sample.txt"))
+             (harness (string-append directory "/harness.mjs"))
+             (out-file (string-append directory "/tokens.json"))
+             (err-file (string-append directory "/tokens.err")))
+        (spit sample text)
+        (spit harness
+              (format #f
+                      (string-append
+                       "import { tokenize } from ~s;\n"
+                       "import { readFileSync } from \"node:fs\";\n"
+                       "const [dialect, path] = process.argv.slice(2);\n"
+                       "process.stdout.write(\n"
+                       "  JSON.stringify(tokenize(readFileSync(path, \"utf8\"), dialect)));\n")
+                      (string-append "file://" (web-file "highlight.js"))))
+        (let* ((command (format #f "~a ~a ~a ~a > ~a 2> ~a; echo $?"
+                                (node-program) harness dialect sample out-file err-file))
+               (status (call-with-input-string
+                         (let ((port (open-input-pipe command)))
+                           (let ((answer (read-line port)))
+                             (close-pipe port)
+                             (or answer "1")))
+                         read)))
+          ;; Asserted rather than raised, the way `answer-over-compat' does it: a
+          ;; highlighter that did not run is a test that fails with node's own
+          ;; complaint attached, not a suite that stops with a backtrace.
+          (assert-equal #:expect 0 #:got status
+            #:name (format #f "the highlighter runs under node (~a)" dialect))
+          (map (lambda (token)
+                 (cons (let ((kind (json-ref token "kind")))
+                         (and (string? kind) kind))
+                       (json-ref token "text")))
+               (if (zero? status)
+                 (vector->list (json-read (slurp out-file)))
+                 '())))))))
 
 (define (brackets-in dialect text offset)
   "Return the bracket offsets `web/highlight.js' pairs around the caret at OFFSET.
@@ -386,35 +386,35 @@ rather than a second pairing written in Scheme -- a bracket matcher that agrees
 with itself and not with the page is the kind of test that passes while the
 reader sees nothing."
   (with-temp-directory
-   (lambda (directory)
-     (let* ((sample (string-append directory "/sample.txt"))
-            (harness (string-append directory "/brackets.mjs"))
-            (out-file (string-append directory "/brackets.json"))
-            (err-file (string-append directory "/brackets.err")))
-       (spit sample text)
-       (spit harness
-             (format #f
-                     (string-append
-                      "import { matchingBrackets } from ~s;\n"
-                      "import { readFileSync } from \"node:fs\";\n"
-                      "const [dialect, offset, path] = process.argv.slice(2);\n"
-                      "process.stdout.write(JSON.stringify(\n"
-                      "  matchingBrackets(readFileSync(path, \"utf8\"), Number(offset), dialect)));\n")
-                     (string-append "file://" (web-file "highlight.js"))))
-       (let* ((command (format #f "~a ~a ~a ~a ~a > ~a 2> ~a; echo $?"
-                               (node-program) harness dialect offset sample
-                               out-file err-file))
-              (status (call-with-input-string
-                        (let ((port (open-input-pipe command)))
-                          (let ((answer (read-line port)))
-                            (close-pipe port)
-                            (or answer "1")))
-                        read)))
-         (assert-equal #:expect 0 #:got status
-           #:name "the highlighter answers about a bracket under node")
-         (if (zero? status)
-           (vector->list (json-read (slurp out-file)))
-           '()))))))
+    (lambda (directory)
+      (let* ((sample (string-append directory "/sample.txt"))
+             (harness (string-append directory "/brackets.mjs"))
+             (out-file (string-append directory "/brackets.json"))
+             (err-file (string-append directory "/brackets.err")))
+        (spit sample text)
+        (spit harness
+              (format #f
+                      (string-append
+                       "import { matchingBrackets } from ~s;\n"
+                       "import { readFileSync } from \"node:fs\";\n"
+                       "const [dialect, offset, path] = process.argv.slice(2);\n"
+                       "process.stdout.write(JSON.stringify(\n"
+                       "  matchingBrackets(readFileSync(path, \"utf8\"), Number(offset), dialect)));\n")
+                      (string-append "file://" (web-file "highlight.js"))))
+        (let* ((command (format #f "~a ~a ~a ~a ~a > ~a 2> ~a; echo $?"
+                                (node-program) harness dialect offset sample
+                                out-file err-file))
+               (status (call-with-input-string
+                         (let ((port (open-input-pipe command)))
+                           (let ((answer (read-line port)))
+                             (close-pipe port)
+                             (or answer "1")))
+                         read)))
+          (assert-equal #:expect 0 #:got status
+            #:name "the highlighter answers about a bracket under node")
+          (if (zero? status)
+            (vector->list (json-read (slurp out-file)))
+            '()))))))
 
 (define (token-kinds tokens)
   "Return the kinds of @var{tokens}, once each, sorted."
@@ -446,35 +446,35 @@ A process of its own and the same temporary `(srfi srfi-13)', for the reason
 Guile's.  Each answer is printed with `write', so what comes back is compared
 as the text of a value rather than as a value the reader has to know again."
   (with-temp-directory
-   (lambda (directory)
-     (let* ((compat (string-append directory "/compat/srfi"))
-            (script (string-append directory "/ask.scm"))
-            (out-file (string-append directory "/answers"))
-            (err-file (string-append directory "/answers.err")))
-       (make-directories compat)
-       (spit (string-append compat "/srfi-13.scm")
-             (slurp (web-file "compat/srfi/srfi-13.scm")))
-       (spit script
-             (format #f "(use-modules (ice-9 format) (srfi srfi-13))~%~a"
-                     (string-join
-                      (map (lambda (expression)
-                             (format #f "(write ~a) (newline)" expression))
-                           expressions)
-                      "\n")))
-       (let* ((line (string-join (append (list "guile")
-                                         (compat-load-path directory)
-                                         (list "-s" script))
-                                 " "))
-              (command (format #f "~a > ~a 2> ~a; echo $?" line out-file err-file))
-              (status (call-with-input-string
-                        (let ((port (open-input-pipe command)))
-                          (let ((answer (read-line port)))
-                            (close-pipe port)
-                            (or answer "1")))
-                        read)))
-         (when (not (zero? status))
-           (error "the stand-in did not load" (string-trim-both (slurp err-file))))
-         (string-split (string-trim-both (slurp out-file)) #\newline))))))
+    (lambda (directory)
+      (let* ((compat (string-append directory "/compat/srfi"))
+             (script (string-append directory "/ask.scm"))
+             (out-file (string-append directory "/answers"))
+             (err-file (string-append directory "/answers.err")))
+        (make-directories compat)
+        (spit (string-append compat "/srfi-13.scm")
+              (slurp (web-file "compat/srfi/srfi-13.scm")))
+        (spit script
+              (format #f "(use-modules (ice-9 format) (srfi srfi-13))~%~a"
+                      (string-join
+                       (map (lambda (expression)
+                              (format #f "(write ~a) (newline)" expression))
+                            expressions)
+                       "\n")))
+        (let* ((line (string-join (append (list "guile")
+                                          (compat-load-path directory)
+                                          (list "-s" script))
+                                  " "))
+               (command (format #f "~a > ~a 2> ~a; echo $?" line out-file err-file))
+               (status (call-with-input-string
+                         (let ((port (open-input-pipe command)))
+                           (let ((answer (read-line port)))
+                             (close-pipe port)
+                             (or answer "1")))
+                         read)))
+          (when (not (zero? status))
+            (error "the stand-in did not load" (string-trim-both (slurp err-file))))
+          (string-split (string-trim-both (slurp out-file)) #\newline))))))
 
 (define (answer-over-compat request)
   "Return what @code{(sift web)} answers to @var{request}, over the stand-in.
@@ -488,40 +488,40 @@ The answer is compared with this process's, so what the test asserts is that the
 stand-in and the library agree -- and a stand-in that answers differently is
 exactly the bug that would reach a tab and no test."
   (with-temp-directory
-   (lambda (directory)
-     (let* ((compat (string-append directory "/compat/srfi"))
-            (request-file (string-append directory "/request.json"))
-            (script (string-append directory "/ask.scm"))
-            (out-file (string-append directory "/answer.json"))
-            (err-file (string-append directory "/answer.err")))
-       (make-directories compat)
-       (spit (string-append compat "/srfi-13.scm")
-             (slurp (web-file "compat/srfi/srfi-13.scm")))
-       (spit request-file request)
-       (spit script
-             (format #f "(use-modules (ice-9 textual-ports))~@
+    (lambda (directory)
+      (let* ((compat (string-append directory "/compat/srfi"))
+             (request-file (string-append directory "/request.json"))
+             (script (string-append directory "/ask.scm"))
+             (out-file (string-append directory "/answer.json"))
+             (err-file (string-append directory "/answer.err")))
+        (make-directories compat)
+        (spit (string-append compat "/srfi-13.scm")
+              (slurp (web-file "compat/srfi/srfi-13.scm")))
+        (spit request-file request)
+        (spit script
+              (format #f "(use-modules (ice-9 textual-ports))~@
                           (use-modules (sift web))~@
                           (display (web-request (call-with-input-file ~s get-string-all)))~@
                           "
-                     request-file))
-       (let* ((line (string-join (append (list "guile")
-                                         (compat-load-path directory)
-                                         (list "-s" script))
-                                 " "))
-              (command (format #f "~a > ~a 2> ~a; echo $?"
-                               line out-file err-file))
-              (status (call-with-input-string
-                        (let ((port (open-input-pipe command)))
-                          (let ((answer (read-line port)))
-                            (close-pipe port)
-                            (or answer "1")))
-                        read)))
-         (assert-equal #:expect 0 #:got status
-           #:name (if (zero? status)
-                    "the stand-in loads and answers"
-                    (format #f "the stand-in loads and answers; it said: ~a"
-                            (string-trim-both (slurp err-file)))))
-         (slurp out-file))))))
+                      request-file))
+        (let* ((line (string-join (append (list "guile")
+                                          (compat-load-path directory)
+                                          (list "-s" script))
+                                  " "))
+               (command (format #f "~a > ~a 2> ~a; echo $?"
+                                line out-file err-file))
+               (status (call-with-input-string
+                         (let ((port (open-input-pipe command)))
+                           (let ((answer (read-line port)))
+                             (close-pipe port)
+                             (or answer "1")))
+                         read)))
+          (assert-equal #:expect 0 #:got status
+            #:name (if (zero? status)
+                     "the stand-in loads and answers"
+                     (format #f "the stand-in loads and answers; it said: ~a"
+                             (string-trim-both (slurp err-file)))))
+          (slurp out-file))))))
 
 ;;; ===== The suite =====
 

@@ -124,6 +124,15 @@ That is where ~TAB~ puts them, because the macro declares
 under the package name instead — thirteen columns in for ~(use-package evil~ —
 and a file formatted that way would carry two indentation schemes.
 
+sift reads that declaration from the buffer too.  A ~defmacro~ with a
+~(declare (indent N))~ or ~(declare (indent defun))~ teaches its calls the
+indentation; without a declaration, a ~&body~ parameter is a body (two
+columns in) and a ~&rest~ is a list of arguments (aligned under the first).
+A name the table does not know is guessed by its shape: ~def*~ and ~with-*~
+indent like a definition, and anything else aligns.  The table still wins
+where it has an entry, so ~use-package~ is right in a file that does not
+define it, and ~indent-rules~ wins over both.
+
 A ~loop~ is the third kind of clause-shaped form, and its clauses are not
 nested in a list each: they are the elements of the loop itself, so the
 ~clauses~ rule lines every one of them up under the first clause:
@@ -171,11 +180,39 @@ A project's own macros cannot be known to sift, so they are declared.  In
 
 #+begin_src yaml
 indent-rules:
-  - [with-my-thing, 2]
-  - [deftransaction, 1]
+  - [with-my-thing, body]
+  - [deftransaction, align]
+  - [my-macro, 4]
 #+end_src
 
-and a project rule takes precedence over the built-in table.
+and a project rule takes precedence over the built-in table.  ~body~ is two
+columns in, which is what a form whose arguments are a body wants; ~align~ is
+the generic rule, arguments under the first, which is what a call wants; a
+number is a column offset.  Without a rule, a name that reads like a
+definition (~def*~ or ~with-*~) indents like one, and anything else aligns.
+
+Indentation is written with spaces unless the project asks otherwise.
+~indent-char: tab~ writes leading indentation as tabs up to the next multiple
+of eight, and spaces for the remainder, so a tree written that way is
+formatted without every line becoming a diff.  The ~tabs~ lint rule is
+independent: a project that sets ~indent-char: tab~ and wants no warning lists
+~tabs~ in ~exclude-checkers~.
+
+** When sift and the editor disagree
+:PROPERTIES:
+:CUSTOM_ID: editor-disagreement
+:END:
+
+A few forms are indented differently by sift and by the dialect's Emacs mode.
+~if~, ~and~, ~or~ and ~do~ are two columns in here, and Emacs's
+~scheme-indent-function~, ~lisp-indent-function~ and
+~common-lisp-indent-function~ line their arguments up under the first.  sift
+keeps its answer: the two arms of an ~if~ are a body, not a list of arguments,
+and Racket's mode already writes them that way.  A project that wants the
+editor and the formatter to agree gives one of them the authority.  Either
+leave format-on-save off and keep ~sift lint~ in the pipeline, or put
+=sift indent-rules --emacs= in the init file; it prints the properties that
+make ~TAB~ produce the columns sift produces.
 
 ** Read syntax, dialect by dialect
 :PROPERTIES:

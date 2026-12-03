@@ -114,13 +114,13 @@ their own; a parameter written `(name default)' contributes `name'."
      (cond
        [(formal-marker? element) '()]
        [(and (node-atom? element) (eq? (node-atom-type element) 'symbol))
-        (list (cons element (node-value element)))]
+        (list (cons element (node-name element)))]
        [(node-list? element)
         ;; a parameter with a default, `(name value)'
         (let ((first (node-head element)))
           (if (and first (node-atom? first)
                 (eq? (node-atom-type first) 'symbol))
-            (list (cons first (node-value first)))
+            (list (cons first (node-name first)))
             (formal-names (node-elements element))))]
        [else '()]))
    formals))
@@ -131,7 +131,7 @@ their own; a parameter written `(name default)' contributes `name'."
    (lambda (candidate count)
      (if (and (node-atom? candidate)
            (eq? (node-atom-type candidate) 'symbol)
-           (string=? (node-value candidate) name))
+           (string=? (node-name candidate) name))
        (+ count 1)
        count))
    0
@@ -142,11 +142,27 @@ their own; a parameter written `(name default)' contributes `name'."
     (string=? name "-")
     (string=? name "ignored")))
 
+;; A generic's lambda list declares the generic's arity; the parameters are
+;; never referred to, by definition.  A method conforms to its generic's lambda
+;; list, so a parameter it does not use is often one the protocol made it take.
+(define argument-list-only-heads
+  '(defgeneric cl-defgeneric defmethod cl-defmethod))
+
+(define (unused-argument-message name dialect)
+  "Return the sentence for an unused @var{name} in @var{dialect}."
+  (if (eq? dialect 'cl)
+    (format #f "the argument `~a` is never used; `(declare (ignore ~a))` says so"
+            name name)
+    (format #f "the argument `~a` is never used; name it `_~a`" name name)))
+
 (define (unused-argument-warnings ast source dialect)
   (let ((warnings '()))
     (for-each-form
      (lambda (node)
-       (let ((formals (and (definition-form? node) (formal-elements node))))
+       (let ((formals (and (definition-form? node)
+                        (not (memq (node-head-name node)
+                                   argument-list-only-heads))
+                        (formal-elements node))))
          (when formals
            (for-each
             (lambda (parameter)
@@ -158,8 +174,8 @@ their own; a parameter written `(name default)' contributes `name'."
                   (when (< (name-uses node name) 2)
                     (set! warnings
                           (cons (make-lint-warning 'unused-argument 'info
-                                                   (format #f "the argument `~a` is never used; name it `_~a`"
-                                                           name name)
+                                                   (unused-argument-message
+                                                    name dialect)
                                                    (node-start (car parameter)))
                                 warnings))))))
             (formal-names formals)))))
@@ -173,7 +189,7 @@ their own; a parameter written `(name default)' contributes `name'."
            unused-argument-warnings
            #:severity 'info
            #:example '((input . "(define (f x y) (list x))")
-                       (fix . "no automatic fix; use it, drop it, or name it `_y`"))))
+                       (fix . "no automatic fix; use it, drop it, or mark it unused (`_y` in Scheme and Emacs Lisp, `(declare (ignore y))` in Common Lisp)"))))
 
 ;;; ===== nesting-depth =====
 

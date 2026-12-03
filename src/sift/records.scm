@@ -113,6 +113,7 @@
             node-newlines
             node-commented-out?
             node-atom-type
+            node-name
             node-package-marker
             node-raw
 
@@ -285,7 +286,7 @@ cannot move when the list is re-sorted."
   (%make-lint-checker name (or code (rule-code name)) description dialects
                       proc severity example))
 
-(define sift-version "1.41.2")
+(define sift-version "1.42.0")
 
 ;;; The dialects sift reads, in the order a message lists them.  Racket is
 ;;; here because it is a Scheme in everything the reader, the formatter and
@@ -404,6 +405,9 @@ cannot move when the list is re-sorted."
     (unused-import-from . "SIFT091")
     (eq-non-symbol . "SIFT092")
     (quasiquote-dotted-unquote . "SIFT093")
+    (arguments-quoted . "SIFT096")
+    (inputs-modify . "SIFT097")
+    (origin-git-source . "SIFT098")
     ;; the rules about how much a definition asks of a reader
     (cognitive-complexity . "SIFT094")
     (cyclomatic-complexity . "SIFT095")))
@@ -655,7 +659,7 @@ way."
       (not (node-stray-delimiter? head))
       (let ((type (node-atom-type head)))
         (and (memq type '(symbol keyword))
-          (string->symbol (node-value head)))))))
+          (string->symbol (node-name head)))))))
 
 (define (node-elements node)
   "Return the children of @var{node} that carry a datum, trivia aside.
@@ -682,6 +686,16 @@ caller -- a node is immutable, so sharing it is free."
 (define (node-atom-type node)
   "Return the classification of an atom: symbol, keyword, number, string ..."
   (and (node-atom? node) (node-field node 'atom-type 'symbol)))
+
+(define (node-name node)
+  "Return the name an atom compares by, or its source text.
+
+In Common Lisp the reader upcases a name unless it is quoted, so the source
+`(RUN ...)' and the definition `(defun run ...)' name one symbol.  The atom's
+value is still the text as written -- the formatter never respells a token --
+and this is the text a definition, a reference or a form's operator is matched
+by.  The other dialects keep their names as written."
+  (and (node-atom? node) (node-field node 'name (node-value node))))
 
 (define (node-package-marker node)
   "Return the package marker of a Common Lisp symbol: \"cl:\", \"cl::\", ..."

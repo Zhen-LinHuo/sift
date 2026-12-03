@@ -19,7 +19,7 @@
 /for Scheme, Racket, Emacs Lisp and Common Lisp/
 
 [[https://github.com/jjba23/sift/actions/workflows/ci.yml][https://github.com/jjba23/sift/actions/workflows/ci.yml/badge.svg]] [[./badges/license-mit.svg]]  [[./badges/guile-3.0+.svg]] [[./badges/guix-channel.svg]] [[./badges/nix-flake.svg]]
-[[./badges/lsp-server.svg]] [[./badges/rules-95.svg]]
+[[./badges/lsp-server.svg]] [[./badges/rules-98.svg]]
 
 - 📖 *API reference:* [[https://jointhefreeworld.org/api-docs/sift/index.html][Sift API reference]]
 
@@ -270,10 +270,10 @@ can be asked what it sees:
 
 #+begin_src shell
 $ sift doctor
-sift 1.41.2
+sift 1.42.0
   guile       3.0.11
   library     /home/joe/Hacking/sift/src
-  rules       95
+  rules       98
   dialects    scheme, racket, elisp, cl
 
 Compilers
@@ -625,7 +625,7 @@ every dialect's read syntax, and the four things it will not do.
 A rule is a record: a name, a code, a description, the dialects it applies to,
 a severity, a procedure and an example.  The driver runs those the dialect
 selects, adds the reader's own findings, applies the suppression comments, and
-emits the result in source order.  The catalogue holds 95 of them, listed one by
+emits the result in source order.  The catalogue holds 98 of them, listed one by
 one in [[file:doc/rules.org][doc/rules.org]].  [[file:doc/linting.org][doc/linting.org]] covers the rest: what a fix may
 touch, why a fix is discarded rather than guessed at, and how a rule is silenced
 for a line or for a form.
@@ -690,7 +690,7 @@ parse.
 
 [[file:web/README.org][web/]] is the two jobs that are a function of a string — formatting and
 linting — compiled to WebAssembly with [[https://spritely.institute/hoot/][Guile Hoot]], with an editor page
-around it.  The same reader, the same formatter and all 95 rules run in the tab,
+around it.  The same reader, the same formatter and all 98 rules run in the tab,
 and no input leaves it, because there is nowhere for it to go.  `maak web` asks
 whether it compiles and `maak web-check` whether it runs — the second runs the
 module in Hoot's own virtual machine and asks every operation — because a
@@ -781,7 +781,7 @@ root.
 :CUSTOM_ID: web-cost
 :END:
 
-The module is 3.4 MB, which is a formatter, a linter and 95 rules on a
+The module is 3.4 MB, which is a formatter, a linter and 98 rules on a
 Wasm GC — a large page by the standards of a web page and a small one by the
 standards of an editor.  Speed is the part of the experiment with numbers
 attached:
@@ -805,7 +805,7 @@ a ~checkers~ list, which is how a page asks for less work.
 :END:
 
 Two questions were being asked.  Whether a Scheme program of real size — not a
-toy, but a formatter with a reader of its own and 95 rules — can be compiled
+toy, but a formatter with a reader of its own and 98 rules — can be compiled
 into something a tab runs: it can, with the caveats above, and the porting work
 amounted to one compatibility directory rather than a rewrite.  Whether the seam
 survives contact: it does, and the test that establishes it runs under Guile in
@@ -889,7 +889,7 @@ name: sift
 on: [push, pull_request]
 jobs:
   sift:
-    uses: jjba23/sift/.github/workflows/sift.yml@v1.40.5
+    uses: jjba23/sift/.github/workflows/sift.yml@v1.42.0
 #+end_src
 
 It annotates the diff with what it found and uploads the SARIF document to code
@@ -901,7 +901,7 @@ that wants a store path.  The same repository publishes a composite action, for
 a job that wants sift as one step among its own:
 
 #+begin_src yaml
-- uses: jjba23/sift@v1.41.2
+- uses: jjba23/sift@v1.42.0
   with:
     paths: src/ tests/
     severity: warning
@@ -951,7 +951,7 @@ it needs:
 #+begin_src yaml
 repos:
   - repo: https://github.com/jjba23/sift
-    rev: v1.40.5
+    rev: v1.42.0
     hooks: [{id: sift-format}, {id: sift-lint}]
 #+end_src
 

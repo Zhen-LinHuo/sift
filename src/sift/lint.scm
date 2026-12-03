@@ -343,22 +343,22 @@ indentation width, the LOOP keyword style."
                      ((lint-checker-proc checker) ast source dialect))))
                 selected)))
              (with-file
-              (map (lambda (warning)
-                     (let ((location (lint-warning-location warning)))
-                       (if (or (not file) (source-location-file location))
-                         warning
-                         (make-lint-warning
-                          (lint-warning-checker warning)
-                          (lint-warning-severity warning)
-                          (lint-warning-message warning)
-                          (make-source-location file
-                                                (source-location-line location)
-                                                (source-location-column location)
-                                                (source-location-offset location)
-                                                (source-location-index location))
-                          (lint-warning-fix warning)
-                          (lint-warning-range warning)))))
-                   produced)))
+               (map (lambda (warning)
+                      (let ((location (lint-warning-location warning)))
+                        (if (or (not file) (source-location-file location))
+                          warning
+                          (make-lint-warning
+                           (lint-warning-checker warning)
+                           (lint-warning-severity warning)
+                           (lint-warning-message warning)
+                           (make-source-location file
+                                                 (source-location-line location)
+                                                 (source-location-column location)
+                                                 (source-location-offset location)
+                                                 (source-location-index location))
+                           (lint-warning-fix warning)
+                           (lint-warning-range warning)))))
+                    produced)))
         (call-with-values (lambda () (suppression-intervals ast))
           (lambda (intervals next-lines)
             (sort (filter (lambda (warning)

@@ -50,6 +50,7 @@
             config-defaults
             config-keys
             config-key-documented?
+            string->indent-char
             validate-setting
             load-config-file
             discover-config-files
@@ -133,11 +134,21 @@ one entry per key and `config-ref' always answers with the winning layer."
      (default . 2)
      (flag . "--indent")
      (description . "Indentation width in columns."))
+    (indent-char
+     (type . indent-char)
+     (default . space)
+     (flag . "--indent-char")
+     (description . "Indentation character: space or tab."))
     (indent-rules
      (type . rules)
      (default . ())
      (flag . #f)
      (description . "Indentation for a project's own macros: (symbol . columns) pairs."))
+    (inputs-simplification
+     (type . input-policy)
+     (default . silent)
+     (flag . #f)
+     (description . "When `inputs-label-alist` may drop a label: silent (only when it matches the package), safe (also when nothing refers to it), or always. Config-only."))
     (brackets
      (type . brackets)
      (default . #f)
@@ -423,20 +434,45 @@ would be the wrong thing to say to a user who typed `--checker=a'."
     (if (memq value '(either literal symbolic)) value
       (bad "either, literal or symbolic"))))
 
-(define (rules-setting value bad)
-  "Return @var{value} as a list of @code{(name . columns)} pairs.
+(define (string->indent-char value)
+  "Return the indentation character named by @var{value}, or @code{#f}."
+  (case (if (string? value) (string->symbol value) value)
+    [(space spaces) 'space]
+    [(tab tabs) 'tab]
+    [else #f]))
 
-YAML has no pair, so the same rule is written `[with-my-thing, 2]' -- a
+(define (indent-char-setting value bad)
+  (or (string->indent-char value)
+    (bad "space or tab")))
+
+(define (input-policy-setting value bad)
+  (let ((value (if (string? value) (string->symbol value) value)))
+    (if (memq value '(silent safe always)) value
+      (bad "silent, safe or always"))))
+
+(define (rules-setting value bad)
+  "Return @var{value} as a list of @code{(name . spec)} pairs.
+
+YAML has no pair, so the same rule is written `[with-my-thing, body]` -- a
 two-element list -- while a Scheme configuration writes the dotted pair.
 Both are read, because the document says both are how you write one and a
 setting that cannot be written in the format the README documents is a
-setting that does not exist."
+setting that does not exist.
+
+A spec is a column count, `body` for a form whose arguments are a body (two
+columns in), or `align` for the generic rule (arguments under the first)."
+  (define (spec-of item)
+    (cond
+      [(integer? item) item]
+      [(symbol? item) (and (memq item '(body align)) item)]
+      [(string? item) (spec-of (string->symbol item))]
+      [else #f]))
   (define (as-pair item)
     (cond
-      [(and (list? item) (= 2 (length item)) (integer? (cadr item))
+      [(and (list? item) (= 2 (length item)) (spec-of (cadr item))
          (or (symbol? (car item)) (string? (car item))))
-       (cons (car item) (cadr item))]
-      [(and (pair? item) (integer? (cdr item))
+       (cons (car item) (spec-of (cadr item)))]
+      [(and (pair? item) (spec-of (cdr item))
          (or (symbol? (car item)) (string? (car item))))
        item]
       [else #f]))
@@ -446,7 +482,7 @@ setting that does not exist."
   (let ((pairs (and (list? value) (map as-pair value))))
     (if (and pairs (every identity pairs))
       (map as-symbol pairs)
-      (bad "a list of (symbol . columns) pairs"))))
+      (bad "a list of (symbol . columns|body|align) pairs"))))
 
 (define (patterns-setting value bad)
   "Return @var{value} as a list of glob patterns.
@@ -551,6 +587,8 @@ because a one-element setting always is."
     (brackets . ,brackets-setting)
     (blank-lines . ,blank-lines-setting)
     (loop-style . ,loop-style-setting)
+    (indent-char . ,indent-char-setting)
+    (input-policy . ,input-policy-setting)
     (rules . ,rules-setting)
     (patterns . ,patterns-setting)
     (stdlib . ,stdlib-setting)))

@@ -73,6 +73,26 @@
                             dialect))))
        dialects))
 
+    (test "the Common Lisp table covers the standard forms that take a body"
+      ;; The forms the language defines that take a body.  A missing entry
+      ;; does not fail loudly -- the generic rule lines the body up under the
+      ;; first argument, which looks deliberate -- so the next one is caught
+      ;; here rather than in a diff against Emacs.
+      (for-each
+       (lambda (form)
+         (assert-true (and (assq form (indent-rules 'cl)) #t)
+           #:name (format #f "cl-indent-rules has an entry for ~a" form)))
+       '(defun defmacro defmethod defgeneric defclass defpackage defstruct
+               define-condition deftype defparameter defvar defconstant defsetf
+               define-symbol-macro define-setf-expander
+               let let* flet labels macrolet symbol-macrolet
+               multiple-value-bind multiple-value-prog1 destructuring-bind
+               with-open-file with-slots with-accessors with-output-to-string
+               with-input-from-string loop do do* dolist dotimes
+               when unless if and or lambda progn prog1 prog2 prog prog*
+               unwind-protect handler-case handler-bind restart-case block
+               catch progv print-unreadable-object)))
+
     (test "every dialect has a default bracket style and line length"
       (for-each
        (lambda (dialect)

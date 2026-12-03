@@ -12,6 +12,7 @@
 (define-module (tests checkers case-literal-datum)
   #:declarative? #t
   #:use-module (veritas veritas)
+  #:use-module (sift records)
   #:use-module (sift lint)
   #:use-module (tests helpers)
   #:export (spec))
@@ -37,4 +38,18 @@
     (test "accepts a nullary case with a default"
       (assert-warnings #:source "(case x (else 2))\n"
                        #:checker 'case-literal-datum
-                       #:expect '()))))
+                       #:expect '()))
+
+    (test "a Common Lisp reader is told the Common Lisp predicates"
+      (let ((warnings (warnings-of "(case x ((\"a\") 1))\n" #:dialect 'cl
+                                   #:checker 'case-literal-datum)))
+        (assert-warning-count #:source "(case x ((\"a\") 1))\n"
+                              #:dialect 'cl #:checker 'case-literal-datum
+                              #:count 1)
+        (let ((message (lint-warning-message (car warnings))))
+          (assert-true (and (string-contains message "`eql`") #t)
+            #:name "the message names `eql`")
+          (assert-true (and (string-contains message "`equal`") #t)
+            #:name "the message names `equal`")
+          (assert-true (not (string-contains message "eqv?"))
+            #:name "the message does not name Scheme's `eqv?`"))))))

@@ -106,13 +106,16 @@ quote character, which is what makes the fix a replacement of the whole node."
 ;;; `eq?' asks whether two objects are the same one, and a number or a string
 ;;; literal is not promised to be: an implementation may copy either.  The
 ;;; advice names the comparison the datum wants rather than rewriting the call,
-;;; because `eqv?' and `equal?' mean different things one level down.
+;;; because `eqv?' and `equal?' mean different things one level down -- and
+;;; because Common Lisp and Emacs Lisp spell them `eql' and `equal'.
 
-(define (literal-comparison node)
-  (case [node-atom-type node]
-    [(number character) "`eqv?`"]
-    [(string) "`equal?`"]
-    [else #f]))
+(define (literal-comparison node dialect)
+  "Return the predicate @var{node}'s literal wants in @var{dialect}, or #f."
+  (let ((cl-style (memq dialect '(elisp cl))))
+    (case [node-atom-type node]
+      [(number character) (if cl-style 'eql 'eqv?)]
+      [(string) (if cl-style 'equal 'equal?)]
+      [else #f])))
 
 (define (eq-on-literal-warnings ast source dialect)
   (let ((warnings '()))
@@ -121,16 +124,19 @@ quote character, which is what makes the fix a replacement of the whole node."
        (when (head-is-one-of? node '(eq? eq))
          (for-each
           (lambda (literal)
-            (let ((advice (literal-comparison literal)))
+            (let ((advice (literal-comparison literal dialect)))
               (when advice
                 (set! warnings
-                      (cons (make-lint-warning
+                      (cons (make-lint-warning/range
                              'eq-on-literal 'warning
-                             (format #f "`~a` compares identity; a ~a literal wants ~a"
+                             (format #f "`~a` compares identity; a ~a literal wants `~a`"
                                      (node-head-name node)
                                      (node-atom-type literal)
                                      advice)
-                             (node-start literal))
+                             (node-start literal)
+                             (node-index (node-head node))
+                             (node-end-index (node-head node))
+                             (lambda (text start end) (symbol->string advice)))
                             warnings)))))
           (form-arguments node))))
      ast)
@@ -268,7 +274,7 @@ under a quote -- `'()' or `(quote ())', which are the two shapes this reads."
 
 (define (symbol-name node)
   "Return the name of @var{node} when it is one plain symbol, else @code{#f}."
-  (and (node-atom? node) (eq? (node-atom-type node) 'symbol) (node-value node)))
+  (and (node-atom? node) (eq? (node-atom-type node) 'symbol) (node-name node)))
 
 (define (binding-elements node)
   "Return the binding list of a `let`-like form @var{node}, or @code{#f}."
@@ -450,29 +456,42 @@ under a quote -- `'()' or `(quote ())', which are the two shapes this reads."
 
 ;;; ===== case-literal-datum =====
 ;;;
-;;; A `case' clause is compared with `eqv?', which decides numbers, characters
-;;; and symbols and nothing else.  A string datum is a clause that cannot
-;;; match however equal the two strings are, which is why Guile's own compiler
-;;; warns about it and this rule does too.
+;;; A `case' clause is compared with `eqv?' (`eql' in Common Lisp and Emacs
+;;; Lisp), which decides numbers, characters and symbols and nothing else.  A
+;;; string datum is a clause that cannot match however equal the two strings
+;;; are, which is why Guile's own compiler warns about it and this rule does
+;;; too.  The sentence names the dialect's predicates: telling a Common Lisp
+;;; reader to write `eqv?' and `string=?' is telling them to write Scheme.
+
+(define (case-datum-message head dialect kind)
+  "Return the sentence for a @var{kind} datum in @var{head}, read as @var{dialect}."
+  (if (memq dialect '(elisp cl))
+    (format #f "`~a` compares its datum with `eql`, which cannot decide ~a; use `cond` with `equal`"
+            head kind)
+    (format #f "`~a` compares its datum with `eqv?`, which cannot decide ~a; use `cond` with `string=?`"
+            head kind)))
 
 (define (case-literal-datum-warnings ast source dialect)
   (let ((warnings '()))
     (for-each-form
      (lambda (node)
        (when (head-is-one-of? node '(case ecase ccase))
-         (for-each
-          (lambda (clause)
-            (for-each
-             (lambda (datum)
-               (when (or (string-atom? datum) (node-vector? datum))
-                 (set! warnings
-                       (cons (make-lint-warning
-                              'case-literal-datum 'warning
-                              "`case` compares its datum with `eqv?`, which cannot decide a string; use `cond` with `string=?`"
-                              (node-start datum))
-                             warnings))))
-             (case-datum-nodes clause)))
-          (form-arguments node))))
+         (let ((head (node-head-name node)))
+           (for-each
+            (lambda (clause)
+              (for-each
+               (lambda (datum)
+                 (when (or (string-atom? datum) (node-vector? datum))
+                   (set! warnings
+                         (cons (make-lint-warning
+                                'case-literal-datum 'warning
+                                (case-datum-message
+                                 head dialect
+                                 (if (node-vector? datum) "a vector" "a string"))
+                                (node-start datum))
+                               warnings))))
+               (case-datum-nodes clause)))
+            (form-arguments node)))))
      ast)
     (reverse warnings)))
 

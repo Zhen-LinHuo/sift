@@ -84,6 +84,57 @@
        #:got (format-string "#+sbcl   (defun f ())\n#-sbcl   (defun f ())"
                             #:dialect 'cl)))
 
+    ;; Standard CL forms that take a body of their own; each was aligned under
+    ;; its first argument before it had an entry, which is not where Emacs's
+    ;; `common-lisp-indent-function' puts the body.
+    (test "a body-taking standard form indents its body two columns in"
+      (for-each
+       (lambda (form)
+         (assert-same-text
+          #:expect (format #f "(~a x ()\n  (body))" form)
+          #:got (format-string (format #f "(~a x ()\n(body))" form)
+                               #:dialect 'cl)))
+       '(deftype define-setf-expander progv print-unreadable-object)))
+
+    ;; #17, the name-based half: a `def*' or `with-*' form the table does not
+    ;; know indents like a definition, which is what Emacs does and where a
+    ;; project's own macros live.
+    (test "an unknown def* or with-* name indents its body two columns in"
+      (assert-same-text #:expect "(defzzz thing\n  (a))"
+                        #:got (format-string "(defzzz thing\n(a))"
+                                             #:dialect 'cl))
+      (assert-same-text #:expect "(with-my-thing (x)\n  (a))"
+                        #:got (format-string "(with-my-thing (x)\n(a))"
+                                             #:dialect 'cl)))
+
+    ;; A project rule can say what the name heuristic guesses, and can say
+    ;; `align' to opt out of it.
+    (test "a project rule may say body or align"
+      (assert-same-text #:expect "(my-macro (x)\n  (a))"
+                        #:got (format-string "(my-macro (x)\n(a))"
+                                             #:dialect 'cl
+                                             #:indent-rules
+                                             '((my-macro . body))))
+      (assert-same-text
+       #:expect "(with-my-thing (x)\n               (a))"
+       #:got (format-string "(with-my-thing (x)\n(a))"
+                            #:dialect 'cl
+                            #:indent-rules '((with-my-thing . align)))))
+
+    ;; #17, the source half: a macro defined in the buffer says how its calls
+    ;; read, and a `&body' is a body while a `&rest' is a list of arguments.
+    (test "a macro in the buffer teaches its calls its own body"
+      (assert-same-text
+       #:expect "(defmacro my-macro (x &body body)\n  (list x body))\n\n(my-macro 1\n  (a))\n"
+       #:got (format-string
+              "(defmacro my-macro (x &body body)\n(list x body))\n\n(my-macro 1\n(a))\n"
+              #:dialect 'cl))
+      (assert-same-text
+       #:expect "(defmacro collect-all (x &rest items)\n  (list x items))\n\n(collect-all 1\n             (a))\n"
+       #:got (format-string
+              "(defmacro collect-all (x &rest items)\n(list x items))\n\n(collect-all 1\n(a))\n"
+              #:dialect 'cl)))
+
     (test "line endings are normalised to LF"
       (assert-same-text #:expect "(a b)\n"
                         #:got (format-string "(a b)\r\n" #:dialect 'cl)))

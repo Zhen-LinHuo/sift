@@ -12,7 +12,7 @@ and the test suite fails when it falls behind.  What each rule is
 *for* -- the reasoning, and the style the rules belong to -- is in
 [[file:style.org][style.org]].
 
-There are 95 rules in sift 1.41.2.
+There are 98 rules in sift 1.42.0.
 
 * Summary
 
@@ -20,6 +20,7 @@ There are 95 rules in sift 1.41.2.
 |------+------+----------+----------+--------------|
 | append-nothing | SIFT068 | scheme, racket, elisp, cl | info | An ~append~ with the empty list among its arguments |
 | apply-of-list | SIFT064 | scheme, racket, elisp, cl | info | ~apply~ of a ~list~, or of the empty list, where a call says it once |
+| arguments-quoted | SIFT096 | scheme | info | A package ~arguments~ field written as a quoted list instead of ~(list ...)~ with gexps |
 | assoc-ref-outputs | SIFT080 | scheme | warning | ~(assoc-ref %outputs "out")~ inside a gexp, where ~#$output~ says it |
 | beta-reduction | SIFT046 | scheme, racket, elisp, cl | info | A lambda applied in place, where a ~let~ would say the same thing once |
 | blank-line-in-body | SIFT052 | all | info | A blank line in the middle of a body, where one paragraph belongs |
@@ -51,13 +52,14 @@ There are 95 rules in sift 1.41.2.
 | empty-body | SIFT005 | all | warning | A ~cond~, ~let~ or ~lambda~ form with no body |
 | empty-form | SIFT008 | scheme, racket | warning | ~()~ used where a value is expected |
 | eq-nil | SIFT067 | scheme, racket, elisp, cl | warning | ~eq?~ or ~equal?~ against ~nil~, where ~null~ asks the question |
-| eq-non-symbol | SIFT092 | scheme, racket, elisp, cl | warning | ~eq~/~eq?~ of a literal that identity cannot decide, where the value predicate can |
+| eq-non-symbol | SIFT092 | scheme, racket, elisp, cl | warning | ~memq~/~assq~ of a literal that identity cannot decide, where the value predicate can |
 | eq-on-literal | SIFT055 | scheme, racket, elisp, cl | warning | ~eq?~ asked about a number or a string, where identity is not the question |
 | eta-reduction | SIFT045 | scheme, racket | info | A lambda that only passes its argument on, where the procedure itself would do |
 | gexp-output-script | SIFT079 | scheme | warning | A ~#$output~ in a gexp that makes a file rather than a derivation |
 | gexp-quoted | SIFT077 | scheme | warning | A gexp written under a quote, where what is quoted is the form |
 | if-without-else | SIFT012 | scheme, racket | warning | ~if~ with no else branch, where ~when~ expresses the intent |
 | inputs-label-alist | SIFT087 | scheme | warning | An ~inputs~ written as a labelled alist instead of a list of packages |
+| inputs-modify | SIFT097 | scheme | info | ~assoc-ref~ or ~alist-delete~ on a package's inputs, where ~modify-inputs~ is the modern spelling |
 | interactive-without-arguments | SIFT076 | elisp | warning | A command with required parameters whose ~interactive~ form supplies none |
 | interactive-without-docstring | SIFT021 | elisp | warning | An ~interactive~ command without a docstring |
 | internal-define | SIFT011 | scheme | warning | ~define~ inside a procedure body, after the first expression |
@@ -76,6 +78,7 @@ There are 95 rules in sift 1.41.2.
 | negated-if | SIFT033 | scheme, elisp, cl | warning | ~if~ or ~when~ with a negated test, which ~unless~ says directly |
 | nesting-depth | SIFT044 | all | warning | A definition whose body nests deeper than the configured limit |
 | number-literal-argument | SIFT090 | scheme, racket, elisp, cl | warning | A string passed to an operator whose arguments are numbers |
+| origin-git-source | SIFT098 | scheme | info | A ~url-fetch~ origin whose home page is a Git host and whose version could be a tag |
 | package-description-literal | SIFT085 | scheme | warning | A description built by ~string-append~ rather than written as one string |
 | package-prefix | SIFT025 | cl | warning | Exported symbols referenced without a package prefix |
 | package-synopsis | SIFT084 | scheme | warning | A synopsis that opens with an article, ends with a period, or starts in lower case |
@@ -153,6 +156,26 @@ Run ~sift explain append-nothing~ at the command line, or ~M-x sift-explain-at-p
 
 #+begin_quote
 Run ~sift explain apply-of-list~ at the command line, or ~M-x sift-explain-at-point~ in Emacs with the cursor on a finding.
+#+end_quote
+
+
+** SIFT096 arguments-quoted
+:PROPERTIES:
+:CUSTOM_ID: arguments-quoted
+:END:
+
+A package ~arguments~ field written as a quoted list instead of ~(list ...)~ with gexps
+
+- *Dialects:* scheme
+- *Severity:* info
+- *Fix:* (package (arguments (list #:phases #~%standard-phases)))
+
+#+begin_src scheme
+(package (arguments '(#:phases %standard-phases)))
+#+end_src
+
+#+begin_quote
+Run ~sift explain arguments-quoted~ at the command line, or ~M-x sift-explain-at-point~ in Emacs with the cursor on a finding.
 #+end_quote
 
 
@@ -813,14 +836,14 @@ Run ~sift explain eq-nil~ at the command line, or ~M-x sift-explain-at-point~ in
 :CUSTOM_ID: eq-non-symbol
 :END:
 
-~eq~/~eq?~ of a literal that identity cannot decide, where the value predicate can
+~memq~/~assq~ of a literal that identity cannot decide, where the value predicate can
 
 - *Dialects:* scheme, racket, elisp, cl
 - *Severity:* warning
-- *Fix:* (eqv? x 1)
+- *Fix:* (member x 1)
 
 #+begin_src scheme
-(eq? x 1)
+(memq x 1)
 #+end_src
 
 #+begin_quote
@@ -945,6 +968,26 @@ An ~inputs~ written as a labelled alist instead of a list of packages
 
 #+begin_quote
 Run ~sift explain inputs-label-alist~ at the command line, or ~M-x sift-explain-at-point~ in Emacs with the cursor on a finding.
+#+end_quote
+
+
+** SIFT097 inputs-modify
+:PROPERTIES:
+:CUSTOM_ID: inputs-modify
+:END:
+
+~assoc-ref~ or ~alist-delete~ on a package's inputs, where ~modify-inputs~ is the modern spelling
+
+- *Dialects:* scheme
+- *Severity:* info
+- *Fix:* no automatic fix; use ~modify-inputs~ and ~delete~
+
+#+begin_src scheme
+(assoc-ref inputs "foo")
+#+end_src
+
+#+begin_quote
+Run ~sift explain inputs-modify~ at the command line, or ~M-x sift-explain-at-point~ in Emacs with the cursor on a finding.
 #+end_quote
 
 
@@ -1322,6 +1365,26 @@ Run ~sift explain number-literal-argument~ at the command line, or ~M-x sift-exp
 #+end_quote
 
 
+** SIFT098 origin-git-source
+:PROPERTIES:
+:CUSTOM_ID: origin-git-source
+:END:
+
+A ~url-fetch~ origin whose home page is a Git host and whose version could be a tag
+
+- *Dialects:* scheme
+- *Severity:* info
+- *Fix:* check that ~v1.2~ is tagged, then use ~git-fetch~ with ~git-reference~
+
+#+begin_src scheme
+(package (version "1.2") (home-page "https://github.com/a/b") (origin (method url-fetch)))
+#+end_src
+
+#+begin_quote
+Run ~sift explain origin-git-source~ at the command line, or ~M-x sift-explain-at-point~ in Emacs with the cursor on a finding.
+#+end_quote
+
+
 ** SIFT085 package-description-literal
 :PROPERTIES:
 :CUSTOM_ID: package-description-literal
@@ -1412,7 +1475,7 @@ A procedure that answers a question but is not named like one
 
 - *Dialects:* all
 - *Severity:* info
-- *Fix:* no automatic fix; rename it to ~positive?~
+- *Fix:* no automatic fix; rename it to ~positive?~ (or ~positive-p~ in Emacs Lisp and Common Lisp)
 
 #+begin_src scheme
 (define (positive x) (> x 0))
@@ -1923,7 +1986,7 @@ A parameter that the definition never refers to
 
 - *Dialects:* all
 - *Severity:* info
-- *Fix:* no automatic fix; use it, drop it, or name it ~_y~
+- *Fix:* no automatic fix; use it, drop it, or mark it unused (~_y~ in Scheme and Emacs Lisp, ~(declare (ignore y))~ in Common Lisp)
 
 #+begin_src scheme
 (define (f x y) (list x))

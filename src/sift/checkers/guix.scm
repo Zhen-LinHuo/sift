@@ -44,7 +44,10 @@
             package-synopsis-checker
             package-description-literal-checker
             sha256-base32-checker
-            inputs-label-alist-checker))
+            inputs-label-alist-checker
+            arguments-quoted-checker
+            inputs-modify-checker
+            origin-git-source-checker))
 
 ;;; ===== Reading a gexp =====
 
@@ -384,6 +387,17 @@ the same thing; the rules that are about gexp syntax itself keep asking
 
 ;;; ===== The package record =====
 
+(define (form-field-value form field)
+  "Return the value node of @var{field} in the package form @var{form}, or #f."
+  (let loop ((arguments (form-arguments form)))
+    (cond
+      [(null? arguments) #f]
+      [(and (node-list? (car arguments))
+         (eq? (atom-symbol (node-head (car arguments))) field))
+       (let ((values (form-arguments (car arguments))))
+         (and (pair? values) (car values)))]
+      [else (loop (cdr arguments))])))
+
 (define (package-field-values ast field)
   "Return the value nodes of @var{field} in every `package` form of @var{ast}."
   (let ((values '()))
@@ -530,8 +544,33 @@ the same thing; the rules that are about gexp syntax itself keep asking
       (string-atom? (car elements))
       (unquoted-value (cadr elements)))))
 
+(define (count-occurrences needle haystack)
+  "Return how often @var{needle} occurs in @var{haystack}."
+  (let loop ((start 0) (count 0))
+    (let ((at (string-contains haystack needle start)))
+      (if at (loop (+ at (string-length needle)) (+ count 1)) count))))
+
+(define (input-entry-droppable? source package policy entry package-node)
+  "Return @code{#t} when @var{policy} lets the label of @var{entry} be dropped.
+
+`silent` drops a label only when it is the package's own name, which cannot
+change anything the build sees.  `safe` also drops it when nothing else in the
+package form mentions the label.  `always` drops every label."
+  (let* ((elements (and (node-list? entry) (node-elements entry)))
+         (label (and (pair? elements) (string-literal-text (car elements))))
+         (value (node-source source package))
+         (referenced (and package-node label
+                       (> (count-occurrences label
+                                             (node-source source package-node))
+                          1))))
+    (case policy
+      [(always) #t]
+      [(safe) (or (and label (string=? label value)) (not referenced))]
+      [else (and label (string=? label value))])))
+
 (define (inputs-label-alist-warnings ast source dialect)
-  (let ((warnings '()))
+  (let ((warnings '())
+        (policy (or (option 'inputs-simplification 'silent) 'silent)))
     (walk-with-ancestors
      (lambda (node ancestors)
        (when (and (node-list? node)
@@ -541,23 +580,187 @@ the same thing; the rules that are about gexp syntax itself keep asking
            (when (= 1 (length arguments))
              (let* ((datum (quasiquoted-datum (car arguments)))
                     (entries (and datum (node-list? datum) (node-elements datum)))
-                    (packages (and entries (map input-entry entries))))
-               (when (and entries (every (lambda (package) package) packages))
+                    (parsed (and entries (map input-entry entries)))
+                    (package-node (find (lambda (ancestor)
+                                          (list-headed-by? ancestor 'package))
+                                        ancestors))
+                    (droppable (and parsed
+                                 (every (lambda (entry package)
+                                          (and package (input-entry-droppable?
+                                                        source package policy entry
+                                                        package-node)))
+                                        entries parsed)))
+                    (comment? (and datum (node-holds-comment? datum))))
+               (when (and entries (any (lambda (package) package) parsed))
                  (set! warnings
                        (cons (make-lint-warning/range
                               'inputs-label-alist 'warning
-                              "an input list is a list of packages; the labels are the pre-gexp spelling and say each name twice"
+                              (if droppable
+                                "an input list is a list of packages; the labels are the pre-gexp spelling and say each name twice"
+                                "an input list is a list of packages; this label differs from the package's name, and `inputs-simplification` says not to drop it")
                               (node-start node)
                               (node-index node) (node-end-index node)
-                              (lambda (text start end)
-                                (format #f "(~a (list ~a))"
-                                        (node-head-name node)
-                                        (string-join
-                                         (map (lambda (package)
-                                                (node-source source package))
-                                              packages)
-                                         " "))))
+                              (and droppable (not comment?)
+                                (lambda (text start end)
+                                  (format #f "(~a (list ~a))"
+                                          (node-head-name node)
+                                          (string-join
+                                           (map (lambda (package)
+                                                  (node-source source package))
+                                                (filter identity parsed))
+                                           " ")))))
                              warnings))))))))
+     ast)
+    (reverse warnings)))
+
+;;; ===== arguments-quoted =====
+;;;
+;;; `guix style -S arguments` rewrites a quoted `arguments` field into gexps:
+;;; the list is the field, and each quoted value is the gexp the builder runs.
+;;; A quoted list is the form, not the value, in the same way a quoted gexp is.
+
+(define (quoted-list-datum node)
+  "Return the list @var{node} quotes, or @code{#f}."
+  (cond
+    [(and (node-prefix? node) (equal? (node-token node) "'"))
+     (node-child node)]
+    [(list-headed-by? node 'quote)
+     (let ((arguments (form-arguments node)))
+       (and (pair? arguments) (car arguments)))]
+    [else #f]))
+
+(define (node-holds-comment? node)
+  "Return @code{#t} when a comment sits anywhere under @var{node}."
+  (cond
+    [(node-comment? node) #t]
+    [(node-list? node) (any node-holds-comment? (node-children node))]
+    [(node-prefix? node)
+     (let ((child (node-child node)))
+       (and child (node-holds-comment? child)))]
+    [else #f]))
+
+(define (arguments-gexp-text source elements)
+  "Return the `(list ...)' spelling of @var{elements}, gexping each value."
+  (format #f "(list ~a)"
+          (string-join
+           (map (lambda (element)
+                  (cond
+                    [(keyword-node? element) (node-source source element)]
+                    [(gexp-form? element) (node-source source element)]
+                    [else (string-append "#~" (node-source source element))]))
+                elements)
+           " ")))
+
+(define (arguments-quoted-warnings ast source dialect)
+  (let ((warnings '()))
+    (for-each
+     (lambda (value)
+       (let* ((datum (quoted-list-datum value))
+              (elements (and datum (node-list? datum) (node-elements datum))))
+         (when elements
+           (let ((pairs? (and (pair? elements)
+                           (even? (length elements))
+                           (keyword-node? (car elements))))
+                 (comment? (node-holds-comment? datum)))
+             (set! warnings
+                   (cons (make-lint-warning/range
+                          'arguments-quoted 'warning
+                          (if (and pairs? (not comment?))
+                            "a quoted `arguments` is the form, not the value; write `(list ...)` and a gexp for each value"
+                            "a quoted `arguments` is the form, not the value; write `(list ...)` with a gexp for each value, and keep the comment by hand")
+                          (node-start value)
+                          (node-index value) (node-end-index value)
+                          (and pairs? (not comment?)
+                            (lambda (text start end)
+                              (arguments-gexp-text source elements))))
+                         warnings))))))
+     (package-field-values ast 'arguments))
+    (reverse warnings)))
+
+;;; ===== inputs-modify =====
+;;;
+;;; The Guix manual: uses of `alist-delete` and friends to manipulate inputs
+;;; are deprecated in favour of `modify-inputs`, which takes the field and
+;;; deletes in place.  The old spelling reaches into the field the build
+;;; system now owns.
+
+(define input-field-names
+  '(inputs native-inputs propagated-inputs direct-inputs))
+
+(define package-input-forms
+  '(package-inputs package-native-inputs package-propagated-inputs
+                   package-direct-inputs package-arguments))
+
+(define (package-input-expression? node)
+  "Return @code{#t} when @var{node} reads one of a package's input fields."
+  (and (node-list? node) (memq (node-head-name node) package-input-forms)))
+
+(define (old-inputs-spelling node)
+  "Return the old spelling @var{node} uses, or @code{#f}."
+  (cond
+    [(list-headed-by? node 'assoc-ref)
+     (let ((arguments (form-arguments node)))
+       (and (pair? arguments) (atom-symbol (car arguments))
+         (memq (atom-symbol (car arguments)) input-field-names)
+         'assoc-ref))]
+    [(memq (node-head-name node) '(alist-delete alist-cons alist-delete!))
+     (and (any package-input-expression? (form-arguments node))
+       (node-head-name node))]
+    [else #f]))
+
+(define (inputs-modify-warnings ast source dialect)
+  (let ((warnings '()))
+    (walk-with-ancestors
+     (lambda (node ancestors)
+       (when (and (node-list? node) (inside-any? ancestors '(package)))
+         (let ((spelling (old-inputs-spelling node)))
+           (when spelling
+             (set! warnings
+                   (cons (make-lint-warning
+                          'inputs-modify 'info
+                          (format #f "`~a` on a package's inputs is the old spelling; `modify-inputs` takes the field and deletes in place"
+                                  spelling)
+                          (node-start (node-head node)))
+                         warnings))))))
+     ast)
+    (reverse warnings)))
+
+;;; ===== origin-git-source =====
+;;;
+;;; `guix style -S git-source` changes a package's origin from `url-fetch` to
+;;; `git-fetch` when the home page is a Git repository tagged with the version.
+;;; sift cannot know that the tag exists or that the hash matches a checkout,
+;;; so the rule points at the rewrite and asks the author to check the tag.
+
+(define git-hosts
+  '("github.com" "gitlab.com" "codeberg.org" "git.sr.ht" "savannah.gnu.org"
+    "gitea.com" "bitbucket.org"))
+
+(define (git-host? text)
+  (and text
+    (any (lambda (host) (string-contains (string-downcase text) host))
+         git-hosts)
+    #t))
+
+(define (origin-git-source-warnings ast source dialect)
+  (let ((warnings '()))
+    (walk-with-ancestors
+     (lambda (node ancestors)
+       (when (list-headed-by? node 'origin)
+         (let* ((package (find (lambda (ancestor) (list-headed-by? ancestor 'package))
+                               ancestors))
+                (method (form-field-value node 'method))
+                (home (and package (form-field-value package 'home-page)))
+                (version (and package (form-field-value package 'version))))
+           (when (and package method (eq? (atom-symbol method) 'url-fetch)
+                   home version (git-host? (node-source source home)))
+             (set! warnings
+                   (cons (make-lint-warning
+                          'origin-git-source 'info
+                          (format #f "this source is a Git checkout held by `url-fetch`; use `git-fetch` with `git-reference`, and check that `v~a` is tagged"
+                                  (string-trim (node-source source version) #\"))
+                          (node-start (node-head node)))
+                         warnings))))))
      ast)
     (reverse warnings)))
 
@@ -662,6 +865,33 @@ the same thing; the rules that are about gexp syntax itself keep asking
            #:example '((input . "(package (inputs `((\"gawk\" ,gawk))))")
                        (fix . "(package (inputs (list gawk)))"))))
 
+(define arguments-quoted-checker
+  (checker 'arguments-quoted
+           "A package `arguments` field written as a quoted list instead of `(list ...)` with gexps"
+           '(scheme)
+           arguments-quoted-warnings
+           #:severity 'info
+           #:example '((input . "(package (arguments '(#:phases %standard-phases)))")
+                       (fix . "(package (arguments (list #:phases #~%standard-phases)))"))))
+
+(define inputs-modify-checker
+  (checker 'inputs-modify
+           "`assoc-ref` or `alist-delete` on a package's inputs, where `modify-inputs` is the modern spelling"
+           '(scheme)
+           inputs-modify-warnings
+           #:severity 'info
+           #:example '((input . "(assoc-ref inputs \"foo\")")
+                       (fix . "no automatic fix; use `modify-inputs` and `delete`"))))
+
+(define origin-git-source-checker
+  (checker 'origin-git-source
+           "A `url-fetch` origin whose home page is a Git host and whose version could be a tag"
+           '(scheme)
+           origin-git-source-warnings
+           #:severity 'info
+           #:example '((input . "(package (version \"1.2\") (home-page \"https://github.com/a/b\") (origin (method url-fetch)))")
+                       (fix . "check that `v1.2` is tagged, then use `git-fetch` with `git-reference`"))))
+
 ;;; ===== The list =====
 
 (define guix-checkers
@@ -675,4 +905,7 @@ the same thing; the rules that are about gexp syntax itself keep asking
         package-synopsis-checker
         package-description-literal-checker
         sha256-base32-checker
-        inputs-label-alist-checker))
+        inputs-label-alist-checker
+        arguments-quoted-checker
+        inputs-modify-checker
+        origin-git-source-checker))

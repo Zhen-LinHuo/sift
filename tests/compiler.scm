@@ -179,18 +179,29 @@ bad.el:2:4: Warning: the function ‘unbound-fn’ is not known to be defined.
                          #t)
             #:name "about the function that was never defined"))))
 
+    (test "a file whose package does not exist is a failure, not an empty answer"
+      (if (not (compiler-available? 'cl))
+        (assert-true #t #:name "sbcl is not installed; skipped")
+        (let ((result (compile-text/status
+                       "(in-package #:sift-no-such-package)\n"
+                       #:dialect 'cl)))
+          (assert-equal #:expect 'failed #:got (car result)
+            #:name "the compiler could not read the file")
+          (assert-equal #:expect '() #:got (cdr result)
+            #:name "and published nothing that reads as approval"))))
+
     (test "a compile writes nothing into the project"
       (if (not (compiler-available? 'scheme))
         (assert-true #t #:name "guild is not installed; skipped")
         (with-temp-directory
-         (lambda (directory)
-           (let ((source (string-append directory "/probe.scm")))
-             (spit source "(define (f x) (unbound-fn x))\n")
-             (compile-text "(define (f x) (unbound-fn x))\n"
-                           #:dialect 'scheme #:file source
-                           #:root directory)
-             (assert-equal #:expect '("probe.scm")
-               #:got (sort (scandir directory
-                                    (lambda (name)
-                                      (not (member name '("." "..")))))
-                           string<?)))))))))
+          (lambda (directory)
+            (let ((source (string-append directory "/probe.scm")))
+              (spit source "(define (f x) (unbound-fn x))\n")
+              (compile-text "(define (f x) (unbound-fn x))\n"
+                            #:dialect 'scheme #:file source
+                            #:root directory)
+              (assert-equal #:expect '("probe.scm")
+                #:got (sort (scandir directory
+                                     (lambda (name)
+                                       (not (member name '("." "..")))))
+                            string<?)))))))))

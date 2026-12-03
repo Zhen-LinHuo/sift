@@ -19,7 +19,11 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:use-module (ice-9 format)
+  #:use-module (ice-9 ftw)
+  #:use-module (ice-9 textual-ports)
   #:use-module (sift records)
+  #:use-module (sift reader)
+  #:use-module (sift definitions)
   #:use-module (sift check base)
   #:export (cl-checkers
             package-prefix-checker
@@ -33,12 +37,20 @@
 
 ;;; ===== package-prefix =====
 
-(define (exported-symbols ast)
-  "Return the symbol names a file's `defpackage` forms export."
+(define* (exported-symbols ast #:optional package)
+  "Return the symbol names a file's `defpackage` forms export.
+
+@var{package}, when given, keeps only the `defpackage` for that package: two
+packages in one tree must not lend each other's exports."
   (let ((exported '()))
     (for-each-node
      (lambda (node)
-       (when (list-headed-by? node 'defpackage)
+       (when (and (list-headed-by? node 'defpackage)
+               (or (not package)
+                 (let* ((arguments (form-arguments node))
+                        (name (and (pair? arguments)
+                                (atom-symbol (car arguments)))))
+                   (and name (string=? package (symbol->string name))))))
          (for-each
           (lambda (clause)
             (when (and (node-list? clause)
@@ -52,11 +64,58 @@
      ast)
     (delete-duplicates exported)))
 
+(define (lisp-source-name? name)
+  "Return @code{#t} when @var{name} is a file a Common Lisp project reads."
+  (any (lambda (extension) (string-suffix? extension name))
+       '(".lisp" ".lsp" ".cl" ".asd")))
+
+(define (source-file-of ast)
+  "Return the file the @var{ast} was read from, or @code{#f}."
+  (and (pair? ast) (source-location-file (node-start (car ast)))))
+
+(define (project-exported-symbols ast source)
+  "Return the exports of the package @var{ast} is in, across its directory.
+
+A package is defined in one file and used in another, so a checker that read
+only its own file never saw the exports that make the rule possible.  The
+files beside @var{source} are the project a single-file run belongs to; a
+buffer with no path falls back to its own `defpackage`."
+  (let ((package (file-package ast)))
+    (if (not package)
+      (exported-symbols ast)
+      (let ((local (exported-symbols ast package)))
+        (if (not source)
+          local
+          ;; shortcut: the package files are read once per linted file, not
+          ;; once per run, so a large CL project pays O(n^2) reads.  Cache by
+          ;; the directory's file stamps if a real tree notices it.
+          (let* ((directory (dirname source))
+                 (files (false-if-exception
+                         (scandir directory lisp-source-name?))))
+            (delete-duplicates
+             (append
+              local
+              (append-map
+               (lambda (name)
+                 (let ((path (string-append directory "/" name)))
+                   (if (string=? path source)
+                     '()
+                     (let ((text (false-if-exception
+                                  (call-with-input-file path get-string-all))))
+                       (if (not text)
+                         '()
+                         (call-with-values
+                           (lambda ()
+                             (read-source #:source text #:dialect 'cl #:file path))
+                           (lambda (other-ast errors)
+                             (exported-symbols other-ast package))))))))
+               (or files '()))))))))))
+
 (define (inside-defpackage? node ancestors)
   (any (lambda (ancestor) (list-headed-by? ancestor 'defpackage)) ancestors))
 
 (define (package-prefix-warnings ast source dialect)
-  (let ((exported (exported-symbols ast))
+  (let ((exported (project-exported-symbols ast (source-file-of ast)))
         (warnings '()))
     (when (pair? exported)
       (walk-forms

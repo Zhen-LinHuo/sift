@@ -43,19 +43,19 @@
 
     (test "a local archive is unpacked into the cache and then reused"
       (with-temp-directory
-       (lambda (directory)
-         (let* ((package (string-append directory "/pkg"))
-                (archive (string-append directory "/pkg.tar.gz"))
-                (cache (string-append directory "/cache")))
-           (spit (string-append package "/a.scm") "(define (f) 1)\n")
-           (assert-equal #:expect 0
-             #:got (system* "tar" "-czf" archive "-C" directory "pkg"))
-           (let* ((url (string-append "file://" archive))
-                  (tree (resolve-source url cache)))
-             (assert-true (and tree #t) #:name "the archive was unpacked")
-             (assert-true (and tree (file-exists?
-                                     (string-append tree "/pkg/a.scm")))
-               #:name "the file it held is in the tree")
-             (assert-equal #:expect tree
-               #:got (resolve-source url cache)
-               #:name "the second answer is the cache, not a second download"))))))))
+        (lambda (directory)
+          (let* ((package (string-append directory "/pkg"))
+                 (archive (string-append directory "/pkg.tar.gz"))
+                 (cache (string-append directory "/cache")))
+            (spit (string-append package "/a.scm") "(define (f) 1)\n")
+            (assert-equal #:expect 0
+              #:got (system* "tar" "-czf" archive "-C" directory "pkg"))
+            (let* ((url (string-append "file://" archive))
+                   (tree (resolve-source url cache)))
+              (assert-true (and tree #t) #:name "the archive was unpacked")
+              (assert-true (and tree (file-exists?
+                                      (string-append tree "/pkg/a.scm")))
+                #:name "the file it held is in the tree")
+              (assert-equal #:expect tree
+                #:got (resolve-source url cache)
+                #:name "the second answer is the cache, not a second download"))))))))
