@@ -161,9 +161,9 @@ gh release create v1.43.0 --title "sift 1.43.0 — ..."   # the release notes
 #+end_src
 
 The number is stated once, as ~sift-version~ in ~src/sift/records.scm~, and
-quoted in the files that cannot read it: the action's sample, the pre-commit
-hooks, the README badge, the editor pages, the rule catalogue's own sentence and
-the distribution recipes.  ~maak version~ lists every one of them, and
+quoted in the files that cannot read it: the samples a reader copies into their
+own pipeline, the two editor packages, the rule catalogue's own sentence and the
+distribution recipes.  ~maak version~ lists every one of them, and
 ~maak release~ rewrites the number inside the shapes it knows and touches
 nothing else.  The Debian changelog and the spec's ~%changelog~ are written by
 the same task, from the notes the release is given, so the packages a
