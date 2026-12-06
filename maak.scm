@@ -1316,8 +1316,9 @@ says what that checkout does instead of describing one it does not have."
 
 A repository whose version lives in the tag has nothing to write into the tree,
 and the release commit is still the record the tag points at, so it is allowed
-to be empty."
-  (let ((message (~ "chore: Release v~a\n\nWrite ~a into the files that carry the version, and the notes\nthat say what the release is.\n\n~a"
+to be empty.  The subject is the one every release commit before it carries,
+which is what `git log --oneline` reads as the release."
+  (let ((message (~ "chore(release): v~a\n\nWrite ~a into the files that carry the version, and the notes\nthat say what the release is.\n\n~a"
                     version version notes)))
     (release-git (list "commit" "--allow-empty" "--all" "-m" message) #:verbose? #t)
     message))
