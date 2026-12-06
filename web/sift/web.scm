@@ -42,6 +42,8 @@
 ;;   {"op":"format","source":S}     {"ok":true,"result":{"source":S',"changed":B,"warnings":W}}
 ;;   {"op":"check", "source":S}     the same as format, which is what `sift check' asks
 ;;   {"op":"lint",  "source":S}     {"ok":true,"result":{"warnings":W,"counts":C}}
+;;   {"op":"analyze","source":S}    format and lint, from one read of S:
+;;                                 {"ok":true,"result":{"source":S',"changed":B,"warnings":W,"counts":C}}
 ;;   {"op":"fix",   "source":S}     {"ok":true,"result":{"source":S'',"applied":N,"warnings":W}}
 ;;   {"op":"extract", "source":S,"offset":N,"to":T}
 ;;                                 {"ok":true,"result":{"source":S',"title":T,"changed":B}}
@@ -71,6 +73,7 @@
   #:use-module ((scheme base) #:select (guard truncate))
   #:use-module (sift records)
   #:use-module (sift json)
+  #:use-module (sift reader)
   #:use-module (sift format)
   #:use-module (sift lint)
   #:use-module (sift analysis)
@@ -303,6 +306,54 @@ first, and an `options' object can carry any of the rest of them, by the names
      (if line-length (list (cons 'line-length line-length)) '())
      (if indent (list (cons 'indent indent)) '())
      (if (json-object? options) (object->options options) '()))))
+
+;;; ===== Both questions at once =====
+;;;
+;;; `sift ci' asks the formatting question and the lint question of one file,
+;;; and a page that presses `Format' asks both too.  Asking them separately
+;;; means the source is read, and its tree built, twice, and the buffer crosses
+;;; to JavaScript and back twice with it.  So the tree is read once here and
+;;; handed to both halves, which is what `lint-ast' exists for: a read is about
+;;; a tenth of a lint on sift's own tree, and `Format' no longer pays it twice.
+
+(define (format-options request dialect)
+  "Return the keyword arguments `format-ast' takes for @var{request}."
+  (list #:dialect dialect
+        #:style (request-style request)
+        #:indent-width (request-number request "indent" (default-indent dialect))
+        #:comment-align (request-boolean request "commentAlign" #f)
+        #:brackets (request-brackets request)
+        #:indent-rules (request-indent-rules request)
+        #:blank-lines (request-blank-lines request)))
+
+(define (request-analyze request source dialect)
+  "Answer both questions about @var{source}, from one read of it.
+
+The answer is `format`'s and `lint`'s together: the formatted buffer, whether
+it differs from the one that was sent, and the findings at the severity the
+request asked for.  It is the shape an editor wants after a keystroke -- one
+request, one document -- and the one `Format' uses, because a format that
+lints the buffer again to fill the panel pays for the tree twice."
+  (let ((file (request-string request "label" #f))
+        (severity (request-severity request)))
+    (call-with-values
+      (lambda () (read-source #:source source #:dialect dialect #:file file))
+      (lambda (ast parse-errors)
+        (let* ((formatted (apply format-ast ast (format-options request dialect)))
+               (warnings (lint-ast ast source dialect
+                                   #:file file
+                                   #:parse-errors parse-errors
+                                   #:checkers (request-names request "checkers")
+                                   #:exclude-checkers
+                                   (or (request-names request "excludeCheckers") '())
+                                   #:severity severity
+                                   #:options (request-options request))))
+          (success
+           (object (field "source" formatted)
+                   (field "changed" (if (string=? formatted source) #f #t))
+                   (field "warnings" (warnings->json warnings))
+                   (field "counts" (counts->json warnings))
+                   (field "severity" (symbol->string severity)))))))))
 
 ;;; ===== The operations =====
 
@@ -746,6 +797,8 @@ finds nothing to extract says so instead of answering the buffer unchanged."
          (request-format request (request-source request) (request-dialect request))]
         [(string=? op "lint")
          (request-lint request (request-source request) (request-dialect request))]
+        [(string=? op "analyze")
+         (request-analyze request (request-source request) (request-dialect request))]
         [(string=? op "fix")
          (request-fix request (request-source request) (request-dialect request))]
         [(string=? op "extract")
@@ -753,7 +806,7 @@ finds nothing to extract says so instead of answering the buffer unchanged."
         [(member op question-ops) (answer-question op request)]
         [else
           (usage-failure
-           "unknown op: ~a (format, check, lint, fix, extract, checkers, sample, version, or one of ~a)"
+           "unknown op: ~a (format, check, analyze, lint, fix, extract, checkers, sample, version, or one of ~a)"
            op
            (string-join question-ops ", "))]))
     (usage-failure "a request is a JSON object")))

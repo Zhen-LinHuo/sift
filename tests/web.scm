@@ -119,11 +119,14 @@
   "Return the core modules @code{(sift web)} imports, as module names.
 
 `(sift web)' is the whole of the browser's knowledge of sift, so this list is
-the whole of the browser build's dependency on the core: five modules, and a
-change to it is a change to what a Wasm build has to carry.  The last of them
-is `(sift analysis)`, the buffer half of the language server, which is what
-lets a tab answer a hover and a jump with the same code an editor beside a
-checkout gets."
+the whole of the browser build's dependency on the core: six modules, and a
+change to it is a change to what a Wasm build has to carry.  `(sift reader)`
+is the sixth and it is there for one reason: `Format` asks the formatting
+question and the lint question about one buffer, and asking them separately
+reads that buffer twice.  The facade reads it once and hands the tree to both
+halves, which is what `lint-ast` is for.  `(sift analysis)` is the last of
+them, the buffer half of the language server, which is what lets a tab answer
+a hover and a jump with the same code an editor beside a checkout gets."
   (filter (lambda (name) (eq? (car name) 'sift))
           (map module-name (module-uses (resolve-module '(sift web))))))
 
@@ -570,6 +573,54 @@ exactly the bug that would reach a tab and no test."
                                           (cons "source" "(define (square x)\n(* x x))\n")))
                         "source")
         #:name "the indentation is the formatter's"))
+
+    (test "analyze answers both questions from one read"
+      ;; the shape `Format' asks for: the text the buffer becomes, whether it
+      ;; differs, and the findings -- in one answer, because a page that asks
+      ;; them separately pays for the tree twice
+      (let ((result (result-of (asked (cons "op" "analyze")
+                                      (cons "source" "(define (square x)\n(* x x))\n")))))
+        (assert-equal
+          #:expect "(define (square x)\n  (* x x))\n"
+          #:got (field-of result "source")
+          #:name "the formatted buffer is there")
+        (assert-equal
+          #:expect json-true
+          #:got (field-of result "changed")
+          #:name "and the answer says it changed")
+        (assert-equal
+          #:expect (vector->list
+                    (field-of (result-of (asked (cons "op" "lint")
+                                                (cons "source" "(define (square x)\n(* x x))\n")))
+                              "warnings"))
+          #:got (vector->list (field-of result "warnings"))
+          #:name "the findings are the ones a lint of the same buffer gives")))
+
+    (test "analyze says a formatted buffer is unchanged, and still reports findings"
+      (let ((result (result-of (asked (cons "op" "analyze")
+                                      (cons "source" "(define (f x) 1)\n")))))
+        (assert-equal #:expect json-false #:got (field-of result "changed")
+          #:name "nothing to change")
+        (assert-true (> (vector-length (field-of result "warnings")) 0)
+          #:name "and the findings are not the formatter's business")))
+
+    (test "analyze takes the severity and the rules a lint takes"
+      (assert-equal
+        #:expect 0
+        #:got (vector-length
+               (field-of (result-of (asked (cons "op" "analyze")
+                                           (cons "source" "(define (f x)\n  (if a b))\n")
+                                           (cons "severity" "error")))
+                         "warnings"))
+        #:name "a severity filters the findings")
+      (assert-equal
+        #:expect 1
+        #:got (vector-length
+               (field-of (result-of (asked (cons "op" "analyze")
+                                           (cons "source" "(define (f x)\n  (if a b))\n")
+                                           (cons "checkers" (vector "if-without-else"))))
+                         "warnings"))
+        #:name "and a rule list selects them"))
 
     (test "format says whether it changed anything"
       (assert-equal
@@ -1081,9 +1132,10 @@ exactly the bug that would reach a tab and no test."
         (assert-equal #:expect '() #:got offenders
           #:name "no file under src/sift/ names the browser, Wasm or Hoot")))
 
-    (test "the facade imports five core modules, and no more"
+    (test "the facade imports six core modules, and no more"
       (assert-equal
-        #:expect '((sift analysis) (sift format) (sift json) (sift lint) (sift records))
+        #:expect '((sift analysis) (sift format) (sift json) (sift lint)
+                   (sift reader) (sift records))
         #:got (sort (core-modules-used-by-facade) module-name<?)
         #:name "the browser build's dependency on the core is this list"))
 
