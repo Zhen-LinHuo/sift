@@ -1,3 +1,9 @@
+sift (1.44.0-1) unstable; urgency=medium
+
+  * Thirteen Emacs Lisp rules covering what package-lint asks of a package before it is published: the descriptor a package menu reads (commentary, summary, URL, version, keywords, Package-Requires, and the name provide has to repeat), a lexical-binding declaration below the first line, an autoload cookie on a private name, the key sequences the manual reserves, eval-after-load, and a literal .emacs.d written into a package. The tab lints elisp too, which the browser probe now asks.
+
+ -- Josep Bigorra <jjbigorra@gmail.com>  Sun, 06 Dec 2026 11:03:18 +0100
+
 sift (1.43.0-1) unstable; urgency=medium
 
   * A Debian, an openSUSE and a Void Linux recipe in packaging/: each byte-compiles the modules into the interpreter's site-ccache and installs the launcher and a manual page. maak release now writes the version into the recipes and their changelogs, and maak checksums writes the published archive's sha256 into the Homebrew formula and the Void template.
