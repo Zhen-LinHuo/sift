@@ -271,7 +271,7 @@ can be asked what it sees:
 
 #+begin_src shell
 $ sift doctor
-sift 1.42.4
+sift 1.43.0
   guile       3.0.11
   library     /home/joe/Hacking/sift/src
   rules       98
@@ -438,7 +438,7 @@ is copied beside the sources before the build.  The source format is
 ~sift_<version>.orig.tar.gz~: that is the release archive, renamed.
 
 #+begin_src shell
-version=1.42.4
+version=1.43.0
 curl -LO "https://github.com/jjba23/sift/archive/refs/tags/v$version.tar.gz"
 mv "v$version.tar.gz" "sift_$version.orig.tar.gz"
 mkdir "sift-$version"
@@ -465,7 +465,7 @@ project.  ~rpmbuild~ installs nothing of its own, so the spec's BuildRequires
 are installed first:
 
 #+begin_src shell
-version=1.42.4
+version=1.43.0
 curl -L -o "sift-$version.tar.gz" \
   "https://github.com/jjba23/sift/archive/refs/tags/v$version.tar.gz"
 cp packaging/opensuse/sift.spec .
@@ -994,7 +994,7 @@ that wants a store path.  The same repository publishes a composite action, for
 a job that wants sift as one step among its own:
 
 #+begin_src yaml
-- uses: jjba23/sift@v1.42.4
+- uses: jjba23/sift@v1.43.0
   with:
     paths: src/ tests/
     severity: warning

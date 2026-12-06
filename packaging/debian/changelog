@@ -1,3 +1,9 @@
+sift (1.43.0-1) unstable; urgency=medium
+
+  * A Debian, an openSUSE and a Void Linux recipe in packaging/: each byte-compiles the modules into the interpreter's site-ccache and installs the launcher and a manual page. maak release now writes the version into the recipes and their changelogs, and maak checksums writes the published archive's sha256 into the Homebrew formula and the Void template.
+
+ -- Josep Bigorra <jjbigorra@gmail.com>  Sun, 06 Dec 2026 09:37:29 +0100
+
 sift (1.42.4-1) unstable; urgency=medium
 
   * New upstream release: Common Lisp names fold case, keep their package

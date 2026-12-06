@@ -20,7 +20,7 @@
 %global debug_package %{nil}
 
 Name:           sift
-Version:        1.42.4
+Version:        1.43.0
 Release:        0
 Summary:        Formatter and linter for Scheme, Racket, Emacs Lisp and Common Lisp
 License:        MIT
@@ -104,6 +104,8 @@ sed -i "s|\"\$here/../src\"|\"$SITE_PATH\"|" %{buildroot}%{_bindir}/sift
 %{_libdir}/guile/3.0/site-ccache/sift
 
 %changelog
+* Sun Dec 06 2026 Josep Bigorra <jjbigorra@gmail.com> - 1.43.0
+- A Debian, an openSUSE and a Void Linux recipe in packaging/: each byte-compiles the modules into the interpreter's site-ccache and installs the launcher and a manual page. maak release now writes the version into the recipes and their changelogs, and maak checksums writes the published archive's sha256 into the Homebrew formula and the Void template.
 * Thu Dec 03 2026 Josep Bigorra <jjbigorra@gmail.com> - 1.42.4
 - New upstream release: Common Lisp name resolution with package qualifiers and a 2,081-symbol SBCL index, `#'name` navigation, `defpackage`-aware linting and compiler diagnostics, `sift indent-rules --emacs`, unknown elisp `#` tokens kept whole, and the WebAssembly build fixed.
 
