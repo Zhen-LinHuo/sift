@@ -71,6 +71,7 @@
             find-checker
             checkers-for-dialect
             checkers-by-name
+            lint-ast
             lint-source
             lint-string
             lint-file
@@ -316,6 +317,63 @@ problem, whichever way it was selected."
     (or (string-prefix? "unmatched " message)
       (string-prefix? "unterminated form" message))))
 
+(define* (lint-ast ast source dialect #:key (file #f) (parse-errors '())
+                   (checkers #f) (exclude-checkers '()) (severity 'info)
+                   (options '()))
+  "Lint a tree that is already read, and return the warnings, sorted.
+
+@var{ast} is what @code{read-source} answered for @var{source}, and
+@var{parse-errors} is its other value: what the reader found on its own is part
+of a run, so a caller that read the source for its own reason -- an editor that
+formats and lints one buffer -- says so here rather than reading it twice to
+ask twice.
+
+The rest of the arguments mean what they mean in @code{lint-source}.
+@var{checkers} selects the checkers to run; @var{exclude-checkers} removes
+some; @var{severity} is the minimum severity to report; @var{options} is the
+alist a checker sees through @code{option}."
+  (let* ((selected (checkers-applicable? dialect
+                                         #:include checkers
+                                         #:exclude exclude-checkers))
+         (produced
+          (append
+           (filter (lambda (warning) (not (reader-warning-covered? warning)))
+                   parse-errors)
+           (append-map
+            (lambda (checker)
+              (with-check-options
+               options
+               (lambda ()
+                 ((lint-checker-proc checker) ast source dialect))))
+            selected)))
+         (with-file
+           (map (lambda (warning)
+                  (let ((location (lint-warning-location warning)))
+                    (if (or (not file) (source-location-file location))
+                      warning
+                      (make-lint-warning
+                       (lint-warning-checker warning)
+                       (lint-warning-severity warning)
+                       (lint-warning-message warning)
+                       (make-source-location file
+                                             (source-location-line location)
+                                             (source-location-column location)
+                                             (source-location-offset location)
+                                             (source-location-index location))
+                       (lint-warning-fix warning)
+                       (lint-warning-range warning)))))
+                produced)))
+    (call-with-values (lambda () (suppression-intervals ast))
+      (lambda (intervals next-lines)
+        (sort (filter (lambda (warning)
+                        (and (severity-at-least? (lint-warning-severity warning)
+                                                 severity)
+                          (not (suppressed? warning
+                                            #:intervals intervals
+                                            #:next-lines next-lines))))
+                      with-file)
+              lint-warning<?)))))
+
 (define* (lint-source source #:key (dialect 'scheme) (file #f)
                       (checkers #f) (exclude-checkers '()) (severity 'info)
                       (options '()))
@@ -328,47 +386,13 @@ indentation width, the LOOP keyword style."
   (call-with-values
     (lambda () (read-source #:source source #:dialect dialect #:file file))
     (lambda (ast parse-errors)
-      (let* ((selected (checkers-applicable? dialect
-                                             #:include checkers
-                                             #:exclude exclude-checkers))
-             (produced
-              (append
-               (filter (lambda (warning) (not (reader-warning-covered? warning)))
-                       parse-errors)
-               (append-map
-                (lambda (checker)
-                  (with-check-options
-                   options
-                   (lambda ()
-                     ((lint-checker-proc checker) ast source dialect))))
-                selected)))
-             (with-file
-               (map (lambda (warning)
-                      (let ((location (lint-warning-location warning)))
-                        (if (or (not file) (source-location-file location))
-                          warning
-                          (make-lint-warning
-                           (lint-warning-checker warning)
-                           (lint-warning-severity warning)
-                           (lint-warning-message warning)
-                           (make-source-location file
-                                                 (source-location-line location)
-                                                 (source-location-column location)
-                                                 (source-location-offset location)
-                                                 (source-location-index location))
-                           (lint-warning-fix warning)
-                           (lint-warning-range warning)))))
-                    produced)))
-        (call-with-values (lambda () (suppression-intervals ast))
-          (lambda (intervals next-lines)
-            (sort (filter (lambda (warning)
-                            (and (severity-at-least? (lint-warning-severity warning)
-                                                     severity)
-                              (not (suppressed? warning
-                                                #:intervals intervals
-                                                #:next-lines next-lines))))
-                          with-file)
-                  lint-warning<?)))))))
+      (lint-ast ast source dialect
+                #:file file
+                #:parse-errors parse-errors
+                #:checkers checkers
+                #:exclude-checkers exclude-checkers
+                #:severity severity
+                #:options options))))
 
 (define (severity-at-least? severity minimum)
   "Return @code{#t} when @var{severity} is at or above @var{minimum}."
