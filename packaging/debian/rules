@@ -11,17 +11,18 @@ export LC_ALL = C.UTF-8
 
 GUILE_VER = 3.0
 PKG_CONFIG ?= pkg-config
-SITE_DIR = debian/sift/usr/share/guile/site/$(GUILE_VER)
-SITE_PATH = /usr/share/guile/site/$(GUILE_VER)
 BUILD_SITE = build/site
 BUILD_CCACHE = build/ccache
 
 # Guile answers where a module and its compiled form are read from, and Debian
 # does not use one directory for both: the modules belong under
 # /usr/share/guile/site, while the site-ccache is under the multiarch libdir.
-# Asking guile-3.0.pc rather than hard-coding the pair is what puts the
-# compiled files where the Guile this package depends on looks for them.
+# Asking guile-3.0.pc rather than hard-coding the pair is what puts the modules
+# and their compiled copies where the Guile this package depends on looks for
+# them.
+SITE_PATH = $(shell $(PKG_CONFIG) --variable=sitedir guile-3.0)
 CCACHE_DIR = $(shell $(PKG_CONFIG) --variable=siteccachedir guile-3.0)
+SITE_DIR = debian/sift$(SITE_PATH)
 
 # `guild' byte-compiles the modules.  Debian ships it in guile-3.0-dev under the
 # versioned name and no plain `guild', so the program is found rather than
@@ -35,13 +36,21 @@ GUILD := $(or $(shell command -v guild-3.0 2>/dev/null),$(shell command -v guild
 # understand; there is no separate debug binary to compress.
 override_dh_dwz:
 
+# There is no compiled binary in this package and nothing links a shared
+# library, so a stripper and dpkg-shlibdeps have nothing to read: left to run,
+# they find the byte-compiled modules, cannot parse them, and print an objdump
+# error for each.
+override_dh_strip:
+
+override_dh_shlibdeps:
+
 override_dh_auto_configure:
 	# Nothing to configure: Scheme modules and a POSIX sh launcher, installed
 	# by hand below.
 
 override_dh_auto_build:
-	@test -n "$(GUILD)" && test -n "$(CCACHE_DIR)" || \
-	  { echo "debian/rules: guile-3.0-dev and pkg-config are needed to find guild and the site-ccache" >&2; exit 1; }
+	@test -n "$(GUILD)" && test -n "$(SITE_PATH)" && test -n "$(CCACHE_DIR)" || \
+	  { echo "debian/rules: guile-3.0-dev and pkg-config are needed to find guild, the site directory and the site-ccache" >&2; exit 1; }
 	mkdir -p $(BUILD_SITE)/sift $(BUILD_CCACHE)/sift
 	cp -r src/sift/. $(BUILD_SITE)/sift/
 
@@ -62,6 +71,7 @@ override_dh_auto_test:
 
 override_dh_auto_install:
 	install -Dm755 bin/sift debian/sift/usr/bin/sift
+	install -Dm644 packaging/sift.1 debian/sift/usr/share/man/man1/sift.1
 	# The launcher puts $here/../src on Guile's load path, which is right in a
 	# checkout and wrong under /usr/bin; the installed copy names the directory
 	# its modules went to instead, and $SIFT_LOAD_PATH still takes precedence.

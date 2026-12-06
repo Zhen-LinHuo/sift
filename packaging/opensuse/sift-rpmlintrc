@@ -1,0 +1,5 @@
+# rpmlint's spell checker does not know the words the package uses to describe
+# itself: "formatter", "linter", "catalogue" (the spelling this project writes)
+# and "pre-commit".  It is asked to say nothing about them rather than to change
+# the summary into something the project does not call itself.
+addFilter("spelling-error")

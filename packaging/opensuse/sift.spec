@@ -77,6 +77,7 @@ find "$SITE_DIR/sift" -name '*.scm' | while read -r scm_file; do
 done
 
 install -D -m 0755 bin/sift %{buildroot}%{_bindir}/sift
+install -D -m 0644 packaging/sift.1 %{buildroot}%{_mandir}/man1/sift.1
 
 # The launcher puts $here/../src on Guile's load path, which is right in a
 # checkout and wrong under /usr/bin; the installed copy names the directory its
@@ -90,6 +91,9 @@ sed -i "s|\"\$here/../src\"|\"$SITE_PATH\"|" %{buildroot}%{_bindir}/sift
 %license LICENSE
 %doc README.org doc
 %{_bindir}/sift
+# openSUSE compresses the page during the build, so the name it has in the
+# package is sift.1.gz.
+%{_mandir}/man1/sift.1*
 %dir %{_datadir}/guile
 %dir %{_datadir}/guile/site
 %dir %{_datadir}/guile/site/3.0

@@ -1,0 +1,204 @@
+.\" sift --- a dialect-aware formatter and linter for Scheme, Emacs Lisp and
+.\" Common Lisp.
+.\"
+.\" SPDX-License-Identifier: MIT
+.\" Copyright © Josep Bigorra <jjbigorra@gmail.com>
+.\"
+.\" The manual page every distribution's package installs.  It is short on
+.\" purpose: the reference is doc/cli.org, which ships with the package, and
+.\" `sift COMMAND --help' answers the same question from the installed program.
+.\" A page nobody can keep in step with the commands is worse than one that
+.\" names them and says where the rest is.
+.TH SIFT 1 "2026" "sift" "User Commands"
+.SH NAME
+sift \- format, lint and navigate Scheme, Racket, Emacs Lisp and Common Lisp
+.SH SYNOPSIS
+.B sift
+.I command
+.RI [ options ]
+.RI [ file ...]
+.SH DESCRIPTION
+.B sift
+reads a Lisp source file, reports what is ill-formed in it, and rewrites its
+whitespace.  The rewrite is lossless and a fixed point: every comment, blank
+line, datum comment and reader prefix appears in the output in the place it was
+in the input, and formatting a formatted file changes nothing.
+.PP
+A file's dialect is decided rather than assumed, from
+.BR \-\-dialect ,
+else its extension, else its shebang, else a marker in its first lines; a file
+whose dialect cannot be decided is reported rather than guessed at.  The four
+dialects are read by the rules of their own reports, so a square bracket is a
+vector in one and a clause in the next.
+.PP
+The same analysis answers a pipeline and an editor: reports as text, JSON,
+SARIF or GitHub annotations, and
+.B sift lsp
+as a language server.
+.SH COMMANDS
+.TP
+.B format
+Print the formatted file, or rewrite it in place with
+.BR \-\-write .
+.TP
+.B lint
+Report one finding per line, as
+.IR file:line:column " " severity ": [" rule "] " message .
+.B \-\-fix
+applies the fixes the rules can state and then reports what remains.
+.TP
+.B check
+Print the patch
+.B format
+would make and exit 1 when there is one.  It never writes.
+.TP
+.B fix
+.I lint
+with the fixes applied.
+.TP
+.B ci
+Ask the formatting question and the lint question in one pass, for a pipeline.
+It never writes and never fixes.
+.TP
+.B install-hooks
+Write
+.B .git/hooks/pre\-commit
+so that it runs
+.BR "sift ci" .
+.TP
+.B doctor
+Report which Guile it runs on, which library it loaded, how many rules it found
+and which configuration layer won.
+.TP
+.B lsp
+Serve the language server protocol on standard input and output.
+.TP
+.B list-checkers
+Print the rule catalogue as a table.
+.TP
+.B indent-rules
+Print the indentation table for a dialect;
+.B \-\-emacs
+prints it as the properties Emacs's TAB reads.
+.TP
+.B explain
+Print one rule's code, name, description, dialects, severity and examples.
+.TP
+.B config
+.BR show ,
+.B explain
+and
+.B trust
+the project's configuration.
+.TP
+.B version
+Print the version.
+.SH OPTIONS
+.TP
+.BI \-\-dialect= DIALECT
+scheme, racket, elisp or cl; decides the dialect instead of the file doing it.
+.TP
+.B \-\-stdin
+Read one source from standard input;
+.BI \-\-label= NAME
+names it, which picks the dialect and is what diagnostics say.
+.TP
+.BR \-\-write ", " \-w
+Rewrite the file in place (format).
+.TP
+.BI \-\-format= FORMAT
+human, json, null, github or sarif (lint, check and ci).
+.TP
+.BI \-\-severity= LEVEL
+error, warning or info: the smallest severity reported.
+.TP
+.BI \-\-style= STYLE
+community, with trailing closers, or dangling, with the closers on their own
+line (format).
+.TP
+.BI \-\-line-length= N
+The soft line limit.  The default is 96, and 80 for Emacs Lisp.
+.TP
+.BI \-\-indent= N
+The indentation width; 2 by default.
+.TP
+.BI \-\-checker= NAME
+Run only these rules (lint, comma separated, repeatable).
+.TP
+.BI \-\-file-filter= GLOB
+Only read files matching these globs when walking a directory.
+.TP
+.BR \-\-no\-color
+No ANSI colour in the output.  A terminal that is not a TTY gets none anyway.
+.TP
+.B \-\-watch
+Run again whenever a file the run read changes, until interrupted.
+.TP
+.BI \-\-config= FILE
+Read this configuration file instead of discovering one.
+.TP
+.B \-\-force
+Format a file that has parse errors, or replace an existing hook.
+.TP
+.B \-\-
+Stop option parsing; everything after it is a file.
+.PP
+A long option may be abbreviated to any unambiguous prefix, and both
+.I \-\-dialect elisp
+and
+.I \-\-dialect=elisp
+are accepted.  The exhaustive table is in the reference named under FILES, and
+.B sift \fIcommand\fB \-\-help\fR
+prints the options of one command.
+.SH ENVIRONMENT
+.TP
+.B SIFT_LOAD_PATH
+The directory the launcher puts on Guile's load path, instead of the one it was
+installed with.
+.TP
+.B SIFT_JOBS
+The number of files a parallel run distributes over the processors;
+.B SIFT_JOBS=1
+makes a run sequential.
+.TP
+.B SIFT_TRUST_CONFIG
+.B 1
+trusts the project's Scheme configuration, which is read as code.
+.TP
+.B NO_COLOR
+No ANSI colour in the output.
+.TP
+.B XDG_CACHE_HOME
+Where downloaded standard-library sources are cached.
+.SH FILES
+.TP
+.B sift.yaml
+A project's settings: data, validated against one schema, four layers deep.
+.TP
+.B sift.scm
+The same settings computed, read only when the project has trusted it.
+.PP
+The reference pages are installed in
+.BR /usr/share/doc/sift/doc/ ,
+and
+.B sift help
+prints the synopsis the installed program answers with.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Everything is clean at the severity asked for.
+.TP
+.B 1
+Findings at or above that severity, or a file
+.B format
+would change.
+.TP
+.B 2
+A usage error, an unreadable file, or a file that cannot be parsed.
+.SH "SEE ALSO"
+.BR guile (1),
+and the pages in
+.BR /usr/share/doc/sift/doc/ ,
+whose
+.B cli.org
+is the command-line reference.

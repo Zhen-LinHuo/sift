@@ -15,7 +15,7 @@ revision=1
 depends="guile"
 # `guild' byte-compiles the modules at build time, and it ships with Guile.
 hostmakedepends="guile"
-short_desc="Dialect-aware formatter, linter and language server for Scheme, Emacs Lisp and Common Lisp"
+short_desc="Dialect-aware formatter, linter and language server for Lisp"
 maintainer="Josep Bigorra <jjbigorra@gmail.com>"
 license="MIT"
 homepage="https://github.com/jjba23/sift"
@@ -44,6 +44,7 @@ do_build() {
 
 do_install() {
 	vinstall bin/sift 755 usr/bin
+	vman packaging/sift.1
 	# In a checkout the launcher's load path is the sources beside it; installed
 	# there is no such directory, so the fallback names Guile's site directory.
 	# $SIFT_LOAD_PATH is left alone: a caller that sets it still wins.
