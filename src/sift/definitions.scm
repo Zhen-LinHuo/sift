@@ -222,21 +222,41 @@ either, which is why it is left out."
              text))]
         [else #f]))))
 
-(define (package-at ast index)
+(define (package-switches ast)
+  "Return the `(index . package)' pairs a file's `in-package' forms make.
+
+A Common Lisp file selects its package with `in-package', and the package in
+effect at a place in the file is the last selection before it.  Reading those
+selections once is what makes `package-at' a question about a handful of forms
+instead of about every form in the file: a file of eight hundred definitions
+asks it once per definition, and the walk over the file was most of what one
+lint run cost."
+  (let loop ((nodes ast) (switches '()))
+    (if (null? nodes)
+      (reverse switches)
+      (let ((name (and (node-data? (car nodes)) (in-package-name (car nodes)))))
+        (loop (cdr nodes)
+              (if name
+                (cons (cons (node-index (car nodes)) name) switches)
+                switches))))))
+
+(define* (package-at ast index #:optional switches)
   "Return the Common Lisp package in effect at @var{index} in @var{ast}.
 
 A file selects its package with `in-package', and a definition or a reference
 before the first such form belongs to no package this file states.  The answer
 is what a qualified reference is matched against, so a file that says nothing
-matches only an unqualified one."
-  (let loop ((nodes ast) (current #f))
-    (if (null? nodes)
-      current
-      (let* ((node (car nodes))
-             (name (and (node-data? node)
-                     (<= (node-index node) index)
-                     (in-package-name node))))
-        (loop (cdr nodes) (or name current))))))
+matches only an unqualified one.
+
+@var{switches} is `package-switches' of the same tree, which a caller that asks
+this question more than once should read first: the answer is the same either
+way, and a walk of the whole file per definition is a walk of the whole file per
+definition."
+  (let loop ((rest (or switches (package-switches ast))) (current #f))
+    (cond
+      [(null? rest) current]
+      [(<= (car (car rest)) index) (loop (cdr rest) (cdr (car rest)))]
+      [else current])))
 
 (define (file-package ast)
   "Return the package the file's @var{ast} selects last, or @code{#f}.
@@ -659,7 +679,10 @@ The scope of a definition is the definition form it is written inside, or
 @code{#f} when it is one of the file's own top-level forms; that is the parent
 the outline nests under.  A definition also carries the package in effect
 where it is written, which is what a qualified reference is matched against."
-  (let ((found '()))
+  (let ((found '())
+        ;; read once: a definition asks which package it is in, and asking by
+        ;; walking the file is a walk of the file per definition
+        (switches (package-switches ast)))
     (walk-forms (lambda (node ancestors)
                   (let ((scope (find (lambda (ancestor)
                                        (and (head-name ancestor)
@@ -667,7 +690,7 @@ where it is written, which is what a qualified reference is matched against."
                                      ancestors)))
                     (let ((definition (definition-of-form
                                        node scope
-                                       (package-at ast (node-index node)))))
+                                       (package-at ast (node-index node) switches))))
                       (when definition
                         (set! found (cons definition found))))))
                 ast)
