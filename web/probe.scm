@@ -184,6 +184,19 @@
                (and (= 5 (count-of (json-ref result "warnings")))
                  (= 2 (json-ref (json-ref result "counts") "error")))))
 
+  ;; The two questions the page asks about one buffer -- what it would look
+  ;; like formatted, and what is wrong with it -- come back in one answer, from
+  ;; one read of the buffer: `Format' asks both, and this is the operation
+  ;; that no longer reads the buffer twice to answer twice.
+  (answered? "analyze"
+             (json-object (cons "op" "analyze")
+                          (cons "source" "(define (f x)\n(+ x 1))\n"))
+             (lambda (result)
+               (and (string=? (json-ref result "source")
+                              "(define (f x)\n  (+ x 1))\n")
+                 (eq? (json-ref result "changed") json-true)
+                 (> (count-of (json-ref result "warnings")) 0))))
+
   ;; a request that cannot be answered is an answer too: the page shows the
   ;; sentence rather than dying of a stack trace
   (let ((answer (ask "refusal" (json-object (cons "op" "no-such-op")))))
@@ -191,7 +204,7 @@
       (fail! "refusal" "an unknown op was not reported as an error")))
 
   (if (null? failures)
-    "ok 17"
+    "ok 18"
     (string-append "failed " (car (reverse failures))
                    (if (null? (cdr failures))
                      ""

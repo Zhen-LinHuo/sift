@@ -11,7 +11,7 @@
  * one procedure, one JSON document in, one JSON document out.  Nothing here
  * knows how a `cond` clause is indented or what SIFT012 means; it asks, and
  * draws the answer.  That is the point of the port: the browser gets the same
- * formatter and the same 93 rules the command line has, not a
+ * formatter and the same 111 rules the command line has, not a
  * reimplementation of them.
  *
  * A Scheme string comes back *reflected* -- strings are mutable in Scheme, so
@@ -533,6 +533,39 @@ function lintSoon() {
   }, 300);
 }
 
+/** Answer both questions about the buffer, and draw the answer.
+ *
+ * One request, one read of the buffer.  `analyze` formats and lints from the
+ * same tree, which is what this used to ask twice: `format`, then `lint` to
+ * fill the findings panel -- two reads of the buffer, and the buffer crossing
+ * to the module and back twice with them.
+ *
+ * MODE says what to do with the formatted text.  "replace" puts it back in the
+ * buffer, which is Format; "report" leaves the buffer alone and says whether it
+ * *would* change, which is the question `sift check` asks and the page had no
+ * way to ask before.
+ */
+function analyze(mode) {
+  try {
+    const started = performance.now();
+    const result = askOrThrow(request("analyze"));
+    if (mode === "replace") replaceBuffer(result.source);
+    lintedText = source.value;
+    showFindings(result.warnings);
+    const counts = countsSentence(result.counts, started);
+    const elapsed = Math.round(performance.now() - started);
+    if (mode === "replace" && result.changed) {
+      status.textContent = `formatted in ${elapsed} ms — ${counts}`;
+    } else {
+      status.textContent = `${result.changed ? "would be reformatted" : "already formatted"} — ${counts}`;
+    }
+    status.classList.remove("bad");
+  } catch (error) {
+    status.textContent = error.message;
+    status.classList.add("bad");
+  }
+}
+
 function replaceBuffer(text) {
   if (text === source.value) return;
   const at = source.selectionStart;
@@ -544,19 +577,12 @@ function replaceBuffer(text) {
 }
 
 function format() {
-  try {
-    const started = performance.now();
-    const result = askOrThrow(request("format"));
-    replaceBuffer(result.source);
-    showFindings(result.warnings);
-    status.classList.remove("bad");
-    lint(result.changed
-      ? `formatted in ${Math.round(performance.now() - started)} ms`
-      : "already formatted, so nothing changed");
-  } catch (error) {
-    status.textContent = error.message;
-    status.classList.add("bad");
-  }
+  analyze("replace");
+}
+
+/** Say whether the buffer would be reformatted, without touching it. */
+function check() {
+  analyze("report");
 }
 
 /** Extract the expression at the caret, and put the rewritten buffer back. */
@@ -767,6 +793,10 @@ source.addEventListener("keydown", (event) => {
     event.preventDefault();
     fix();
   }
+  if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    check();
+  }
   if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "e") {
     event.preventDefault();
     extract("let");
@@ -813,6 +843,7 @@ dialect.addEventListener("change", () => (untouched() ? loadExample() : lint()))
 dialect.addEventListener("change", drawHighlight);
 document.getElementById("example").addEventListener("click", loadExample);
 document.getElementById("format").addEventListener("click", format);
+document.getElementById("check").addEventListener("click", check);
 document.getElementById("fix").addEventListener("click", fix);
 document.getElementById("rules").addEventListener("click", () => showRules().catch((error) => {
   status.textContent = error.message;

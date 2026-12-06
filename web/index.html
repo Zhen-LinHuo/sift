@@ -74,6 +74,8 @@
           </select>
         </label>
         <button id="format" type="button" title="Format the buffer (M-x sift-format-buffer)">Format</button>
+        <button id="check" type="button"
+                title="Ask whether the buffer would be reformatted, without changing it (M-x sift-check-buffer)">Check</button>
         <button id="fix" type="button" title="Apply every safe fix (M-x sift-fix-buffer)">Fix</button>
         <button id="outline" type="button" aria-expanded="false">Outline</button>
         <button id="rules" type="button" aria-expanded="false">Rules</button>
@@ -119,10 +121,12 @@
     </main>
 
     <footer>
-      <span id="status">loading sift.wasm…</span>
+      <span id="status" role="status" aria-live="polite">loading sift.wasm…</span>
       <span class="spacer"></span>
       <span class="hint">format <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>,
+        check <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>,
         fix <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>,
+        extract <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>,
         complete <kbd>Ctrl</kbd>+<kbd>Space</kbd>,
         jump <kbd>F12</kbd> or <kbd>Ctrl</kbd>+click</span>
     </footer>
