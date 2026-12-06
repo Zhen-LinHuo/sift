@@ -41,7 +41,8 @@ it rather than from the extension of the file it is in.
 [[file:assets/sift-web.png]]
 
 Install it with ~guix install sift~, ~nix run~, Homebrew ([[#install-homebrew][a tap in this
-repository]]), or [[#quick-start][clone the repository]] and run ~./bin/sift
+repository]]), the package your distribution's own recipe in
+[[file:packaging/][packaging/]] builds, or [[#quick-start][clone the repository]] and run ~./bin/sift
 version~.  The implementation is Guile 3.0 and the standard library, with no C
 dependency and no build step, because a Scheme program has none; ~sift doctor~
 reports the interpreter it runs on, the library it loaded and the rules it
@@ -350,15 +351,15 @@ and only for the editor half.
 :CUSTOM_ID: requirements
 :END:
 
-| What                                             | Needed for                                | Version |
-|--------------------------------------------------+-------------------------------------------+---------|
-| Guile                                            | the whole tool, at run time               | 3.0+    |
-| `gzip`                                           | reading a compressed source in navigation | any     |
-| `curl`, `tar`                                    | fetching a source archive named in `stdlib` | any   |
-| Emacs                                            | the Emacs package in ~emacs/sift.el~      | 28.1+   |
-| Guix, Nix or Homebrew                            | installing as the distribution does       | any     |
-| Vim and Node                                     | running the Vim and VS Code tests only    | any     |
-| [[https://codeberg.org/jjba23/veritas][Veritas]] | running the test suite only               | dev     |
+| What                                             | Needed for                                  | Version |
+|--------------------------------------------------+---------------------------------------------+---------|
+| Guile                                            | the whole tool, at run time                 | 3.0+    |
+| `gzip`                                           | reading a compressed source in navigation   | any     |
+| `curl`, `tar`                                    | fetching a source archive named in `stdlib` | any     |
+| Emacs                                            | the Emacs package in ~emacs/sift.el~        | 28.1+   |
+| Guix, Nix, Homebrew or a recipe in packaging/    | installing as the distribution does         | any     |
+| Vim and Node                                     | running the Vim and VS Code tests only      | any     |
+| [[https://codeberg.org/jjba23/veritas][Veritas]] | running the test suite only                 | dev     |
 
 The language server asks whichever of ~guild~, ~emacs~ and ~sbcl~ is installed
 for its second opinion on a buffer; a compiler that is not present is simply
@@ -405,6 +406,98 @@ On the first run Guile compiles the library and prints a few
 ~;;; note: ...~ lines to standard error while it does.  That is Guile's
 auto-compilation, not sift: it stops once the cache is warm, and
 ~GUILE_AUTO_COMPILE=0~ suppresses it.
+
+** From your distribution
+:PROPERTIES:
+:CUSTOM_ID: install-distro
+:END:
+
+[[file:packaging/][packaging/]] carries a recipe for each distribution this repository packages
+for, and each is built by that distribution's own tool from the release
+archive.  Nothing is compiled from C: a package is the Scheme modules, the
+byte-compiled copies Guile loads instead of compiling them on first use, the
+launcher in ~bin~ with its load path rewritten to the directory the modules went
+to, the guide under ~/usr/share/doc/sift~ and the manual page.  Where a
+distribution keeps Guile's modules is the only thing that differs between them,
+and each recipe installs into the directory that distribution's Guile reads.
+
+| Distribution   | Recipe                          | Built by            |
+|----------------+---------------------------------+---------------------|
+| Debian, Ubuntu | ~packaging/debian~              | ~dpkg-buildpackage~ |
+| openSUSE       | ~packaging/opensuse/sift.spec~  | ~rpmbuild~ or ~osc~ |
+| Void Linux     | ~packaging/void/template~       | ~xbps-src~          |
+
+*** Debian and Ubuntu
+:PROPERTIES:
+:CUSTOM_ID: install-debian
+:END:
+
+~packaging/debian~ is a Debian directory the way a source tree keeps one, so it
+is copied beside the sources before the build.  The source format is
+~3.0 (quilt)~, which wants the upstream archive beside the tree as
+~sift_<version>.orig.tar.gz~: that is the release archive, renamed.
+
+#+begin_src shell
+version=1.42.4
+curl -LO "https://github.com/jjba23/sift/archive/refs/tags/v$version.tar.gz"
+mv "v$version.tar.gz" "sift_$version.orig.tar.gz"
+mkdir "sift-$version"
+tar xf "sift_$version.orig.tar.gz" -C "sift-$version" --strip-components=1
+cd "sift-$version" && cp -r packaging/debian debian
+sudo apt install build-essential debhelper guile-3.0 guile-3.0-dev pkg-config
+dpkg-buildpackage -b -us -uc
+sudo apt install "../sift_${version}-1_amd64.deb"
+#+end_src
+
+The deb is written beside the tree rather than inside it, which is why the
+install line reaches into the parent directory.  ~guile-3.0-dev~ is a build
+dependency and not a runtime one: the package depends on ~guile-3.0~ alone, and
+~sift doctor~ reports which Guile that turned out to be.
+
+*** openSUSE
+:PROPERTIES:
+:CUSTOM_ID: install-opensuse
+:END:
+
+The spec is one file.  Put the release archive beside it as
+~sift-<version>.tar.gz~ and build, which is what ~osc~ does with a package in a
+project.  ~rpmbuild~ installs nothing of its own, so the spec's BuildRequires
+are installed first:
+
+#+begin_src shell
+version=1.42.4
+curl -L -o "sift-$version.tar.gz" \
+  "https://github.com/jjba23/sift/archive/refs/tags/v$version.tar.gz"
+cp packaging/opensuse/sift.spec .
+sudo zypper install rpm-build guile-devel pkg-config
+rpmbuild -ba --define "_sourcedir $PWD" sift.spec
+sudo zypper install ~/rpmbuild/RPMS/x86_64/sift-$version-0.x86_64.rpm
+#+end_src
+
+~packaging/opensuse/sift-rpmlintrc~ is the filter that keeps ~rpmlint~ quiet
+about the words the summary and the description use, which are the words this
+project calls itself.
+
+*** Void Linux
+:PROPERTIES:
+:CUSTOM_ID: install-void
+:END:
+
+The template is the file ~xbps-src~ reads as ~srcpkgs/sift/template~; it needs
+no local archive, because its ~distfiles~ names the release.  Building it is the
+Void handbook's ~xbps-src pkg~:
+
+#+begin_src shell
+git clone --depth 1 https://github.com/void-linux/void-packages.git
+mkdir -p void-packages/srcpkgs/sift
+cp packaging/void/template void-packages/srcpkgs/sift/
+cd void-packages && ./xbps-src pkg sift
+sudo xbps-install --repository=hostdir/binpkgs sift
+#+end_src
+
+The template also installs the Emacs package and the editor integrations under
+~/usr/share/doc/sift~: files a reader copies into their own editor, never
+something the formatter loads.
 
 ** With Homebrew
 :PROPERTIES:
