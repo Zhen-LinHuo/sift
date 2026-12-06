@@ -37,10 +37,10 @@
   #:use-module (ice-9 textual-ports)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
-  #:export (agents bench check clean complexity default deploy diagrams docs 
-            editors-check emacs-check emacs-test fixture-check fmt help 
-            install package-docker push-docker-latest push-docker-tag repl 
-            self-check test test-suite uninstall web web-check web-deploy 
+  #:export (agents bench check checksums clean complexity default deploy diagrams
+            docs editors-check emacs-check emacs-test fixture-check fmt help
+            install package-docker push-docker-latest push-docker-tag repl
+            self-check test test-suite uninstall web web-check web-deploy
             web-serve version version-check sync-version release))
 
 ;; ====== Maak file constants ======
@@ -947,6 +947,8 @@ over general advice, and the narrowest rule here wins over the broadest.
 ;;   maak release [X.Y.Z] [NOTES]
 ;;                       the whole ritual: the copies, the notes, the gate, the
 ;;                       commit, the tag, the push, and the release on the forge
+;;   maak checksums      write the published archive's sha256 into the recipes
+;;                       that carry one, which needs the tag to exist
 ;;
 ;; The version is written by hand once, in the version source.  Every other
 ;; place that cannot read it carries a copy, found by a regular expression
@@ -954,8 +956,8 @@ over general advice, and the narrowest rule here wins over the broadest.
 ;; so each file keeps its own wording, quoting and alignment.  A pattern that
 ;; stops matching is reported instead of silently checking nothing.
 ;;
-;; The tasks are `version', `version-check', `sync-version' and `release'; the
-;; procedures they are made of are hidden from the listings.
+;; The tasks are `version', `version-check', `sync-version', `release' and
+;; `checksums'; the procedures they are made of are hidden from the listings.
 
 ;; ---- What this repository calls things ------------------------------------
 
@@ -977,7 +979,16 @@ over general advice, and the narrowest rule here wins over the broadest.
     (".pre-commit-hooks.yaml" . "rev: v([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("README.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("README.org" . "jjba23/sift@v([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ;; The distribution recipes in the README are commands, and a command that
+    ;; names the release it builds is a command that goes stale: both of them
+    ;; open with `version=X.Y.Z'.
+    ("README.org" . "version=([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("doc/editors.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ;; The distribution recipes name the release they package.  The checksum
+    ;; each of them carries cannot be written before the archive exists, so it
+    ;; is the `checksums' task that writes it, from the published tag.
+    ("packaging/opensuse/sift.spec" . "Version:[ \t]+([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ("packaging/void/template" . "version=([0-9]+\\.[0-9]+\\.[0-9]+)")
     ;; The rule catalogue is generated from the same records, and names the
     ;; version in the sentence that counts the rules; `maak docs' rewrites it
     ;; whole, which a release cannot wait for.
@@ -990,9 +1001,11 @@ over general advice, and the narrowest rule here wins over the broadest.
 (define changelog-level "*")
 
 ;; The Debian changelog and the distribution recipe whose %changelog is a list
-;; of releases.  #f where the repository has neither.
-(define debian-changelog-file #f)
-(define spec-file #f)
+;; of releases.  Both are a release of their own and are written here so that
+;; the packages a distribution builds are the release and not the one before
+;; it.
+(define debian-changelog-file "packaging/debian/changelog")
+(define spec-file "packaging/opensuse/sift.spec")
 
 ;; What has to pass before the release commit is made, as tasks of this file.
 (define release-gate '("test"))
@@ -1380,6 +1393,81 @@ that drifted is a release that would ship two answers to what it is."
     (for-each (lambda (pair)
                 (log-info "Renamed ~a to ~a." (car pair) (cdr pair)))
               renamed)))
+
+;; ---- The checksums of a published archive --------------------------------
+
+;; The recipes that carry the sha256 of the published archive, and the shape it
+;; takes in each.  The first group of the pattern is the hash, so writing it
+;; replaces the number and leaves the wording, quoting and layout alone.
+(define checksum-copies
+  '(("Formula/sift.rb" . "sha256 \"([0-9a-f]{64})\"")
+    ("packaging/void/template" . "checksum=([0-9a-f]{64})")))
+
+;; The formula is also the one recipe whose `url' names the archive, and a hash
+;; that describes one archive beside a URL that names another installs the
+;; wrong release without saying so.
+(define archive-copies
+  '(("Formula/sift.rb" . "v([0-9]+\\.[0-9]+\\.[0-9]+)\\.tar\\.gz")))
+
+(define (recipe-write! file pattern value)
+  "Write VALUE into FILE wherever PATTERN captures it.
+
+A file that is not in the working tree is an error rather than a skip: this
+runs to make the recipes point at a release, and a silent skip is a recipe left
+naming the one before it."
+  (let ((text (release-text file)))
+    (unless text
+      (task-error "checksums: no ~a in the working tree" #:args (list file)))
+    (let ((rewritten (release-rewrite pattern text value)))
+      (unless (string=? text rewritten)
+        (release-write file rewritten)
+        (log-info "checksums: wrote ~a into ~a" value file)))))
+
+(define (sha256-of file)
+  "Return the sha256 of FILE.
+
+`sha256sum' is coreutils and `shasum' is what macOS ships, so the second is
+asked when the first is not there; a machine with neither fails with
+sha256sum's error rather than with a hash of nothing.  The file is handed to the
+shell as an argument rather than written into the script, so a path with a space
+in it stays one word."
+  (string-trim-both
+   (release-capture
+    (~ "sh -c 'sha256sum \"$1\" 2>/dev/null || shasum -a 256 \"$1\"' sh ~a"
+       (shell-quote file)))))
+
+(define (checksums)
+  "Write the published archive's sha256 into the recipes that carry one.
+
+The hash of a release's archive cannot be written before the archive exists, so
+it is not one of the copies `maak release' writes: this runs after the tag is
+pushed and reads the file a package manager downloads and checks.  The Homebrew
+formula's `url' is written here too, beside the hash that describes the same
+archive, so the two never name different releases.
+
+Nothing is committed: what changed is printed, and `git diff' says whether it
+is worth a commit named `build(packaging)'."
+  (let* ((version (release-version))
+         (tag (~ "v~a" version))
+         (url (~ "https://github.com/jjba23/sift/archive/refs/tags/~a.tar.gz" tag))
+         (archive (~ "~a/sift-~a.tar.gz" (or (getenv "TMPDIR") "/tmp") version)))
+    (unless (member tag (release-git-tags))
+      (task-error "checksums: ~a is not a tag in this checkout" #:args (list tag)
+                  #:hint "Push the release first: `git push origin trunk --follow-tags'."))
+    (log-info "checksums: reading ~a" url)
+    (release-run (list "curl" "--fail" "--silent" "--show-error" "--location"
+                       "--output" archive url)
+                 #:verbose? #t)
+    (let ((hash (car (string-tokenize (sha256-of archive)))))
+      (delete-file archive)
+      (log-info "checksums: ~a is ~a" tag hash)
+      (for-each (lambda (copy)
+                  (recipe-write! (car copy) (cdr copy) version))
+                archive-copies)
+      (for-each (lambda (copy)
+                  (recipe-write! (car copy) (cdr copy) hash))
+                checksum-copies)
+      #t)))
 
 (define* (release #:optional version notes)
   "Cut a release: the copies, the notes, the gate, the commit, the tag, the push.
