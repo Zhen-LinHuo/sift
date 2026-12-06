@@ -1398,8 +1398,7 @@ that drifted is a release that would ship two answers to what it is."
 ;; ---- The checksums of a published archive --------------------------------
 
 ;; The recipes that carry the sha256 of the published archive, and the shape it
-;; takes in each.  The first group of the pattern is the hash, so writing it
-;; replaces the number and leaves the wording, quoting and layout alone.
+;; takes in each.  The first group of the pattern is the hash.
 (define checksum-copies
   '(("Formula/sift.rb" . "sha256 \"([0-9a-f]{64})\"")
     ("packaging/void/template" . "checksum=([0-9a-f]{64})")))
@@ -1410,19 +1409,39 @@ that drifted is a release that would ship two answers to what it is."
 (define archive-copies
   '(("Formula/sift.rb" . "v([0-9]+\\.[0-9]+\\.[0-9]+)\\.tar\\.gz")))
 
-(define (recipe-write! file pattern value)
-  "Write VALUE into FILE wherever PATTERN captures it.
+(define (checksum-rewrite pattern text hash)
+  "Return TEXT with the sha256 PATTERN captures replaced by HASH.
 
-A file that is not in the working tree is an error rather than a skip: this
-runs to make the recipes point at a release, and a silent skip is a recipe left
-naming the one before it."
+`release-rewrite' rewrites a version and a hash is not one: what it finds inside
+the copy it was given is a run of hex digits, so that is what is replaced here,
+and the `sha256 \"' or `checksum=' around it stays as it was written."
+  (regexp-substitute/global
+   #f pattern text 'pre
+   (lambda (match)
+     (regexp-substitute/global #f "[0-9a-f]{64}" (match:substring match 0)
+                               'pre hash 'post))
+   'post))
+
+(define (recipe-write! file pattern rewrite)
+  "Write what REWRITE makes of the text of FILE, and say what changed.
+
+PATTERN is asked whether the copy is there before anything is written: a
+pattern that has stopped matching is a recipe left naming the release before
+this one, and a task that quietly found nothing would be that recipe's alibi."
   (let ((text (release-text file)))
     (unless text
       (task-error "checksums: no ~a in the working tree" #:args (list file)))
-    (let ((rewritten (release-rewrite pattern text value)))
-      (unless (string=? text rewritten)
-        (release-write file rewritten)
-        (log-info "checksums: wrote ~a into ~a" value file)))))
+    (let ((was (release-match pattern text)))
+      (unless was
+        (task-error "checksums: ~a has nothing `~a' finds" #:args (list file pattern)
+                    #:hint "Check the pattern beside it in maak.scm."))
+      (let ((rewritten (rewrite text)))
+        (if (string=? text rewritten)
+            (log-info "checksums: ~a already says ~a" file was)
+            (begin
+              (release-write file rewritten)
+              (log-info "checksums: ~a said ~a and now says ~a"
+                        file was (release-match pattern rewritten))))))))
 
 (define (sha256-of file)
   "Return the sha256 of FILE.
@@ -1463,10 +1482,14 @@ is worth a commit named `build(packaging)'."
       (delete-file archive)
       (log-info "checksums: ~a is ~a" tag hash)
       (for-each (lambda (copy)
-                  (recipe-write! (car copy) (cdr copy) version))
+                  (recipe-write! (car copy) (cdr copy)
+                                 (lambda (text)
+                                   (release-rewrite (cdr copy) text version))))
                 archive-copies)
       (for-each (lambda (copy)
-                  (recipe-write! (car copy) (cdr copy) hash))
+                  (recipe-write! (car copy) (cdr copy)
+                                 (lambda (text)
+                                   (checksum-rewrite (cdr copy) text hash))))
                 checksum-copies)
       #t)))
 
