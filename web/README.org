@@ -158,6 +158,7 @@ too high), and it compresses the module.  The one behaviour it has to be worked
 |--------------------------------------+----------------------------------------------|
 | lint as you type                     | every rule the dialect applies to            |
 | ~Format~, or ~Ctrl-Shift-F~          | the formatter, with the style and the dialect |
+| ~Check~, or ~Ctrl-Shift-K~           | whether the buffer would be reformatted, without touching it |
 | ~Fix~, or ~Ctrl-Shift-X~             | the same all-or-nothing fix run ~sift fix~ does |
 | ~Ctrl-Shift-E~, ~Ctrl-Shift-R~       | extract the expression at the caret to a ~let~, or to a procedure |
 | the findings panel                   | rule, code (~SIFT012~), severity, place      |
@@ -356,6 +357,7 @@ which a tab reports rather than dies of).
 |-------------+----------------------------------------------------------------------|
 | ~format~    | ~{"source":S',"changed":B,"warnings":W}~ -- the text, and the reader's own findings |
 | ~check~     | the same, which is exactly the question ~sift check~ asks             |
+| ~analyze~   | ~{"source":S',"changed":B,"warnings":W,"counts":C,"severity":A}~ -- both questions from one read of the buffer |
 | ~lint~      | ~{"warnings":W,"counts":C,"severity":A}~                               |
 | ~fix~       | ~{"source":S'',"applied":N,"changed":B,"warnings":W}~                  |
 | ~extract~   | ~{"source":S',"title":T,"changed":B}~ -- the expression at ~offset~, bound |
@@ -491,6 +493,27 @@ debounces the lint by 300 ms, which hides the first two rows entirely; past
 the reader allocates four records per character of a Lisp file, so this is the
 cost of a Scheme on a Wasm GC and not something the facade can tune away.  If it
 matters, ~checkers~ in the request is how to ask for less.
+
+Two things did come off the bill, and both are measured rather than claimed:
+
+- *The read is paid once, not twice.*  ~Format~ used to ask ~format~ and then
+  ~lint~ to fill the findings panel: two reads of the buffer, and the buffer
+  crossing to JavaScript and back with each.  ~analyze~ reads it once and
+  answers both.  A read is about a tenth of a lint of the same buffer (~maak
+  bench~: 31 ms of read against 445 ms of lint for ~src/sift/lsp.scm~), and the
+  request that no longer happens carried the whole buffer twice.
+- *A rule stopped walking the file per definition.*  Every checker that asked
+  which Common Lisp package a form was in walked the top level of the file to
+  find out; ~call-arity~ asked once per definition, and was a quarter of a lint
+  run for it.  That is a native fix, and it is a Wasm fix too, because it is the
+  same code: ~sift lint~ over this repository's tree went from 1198 ms to
+  938 ms, and ~lint (lsp.scm, every checker)~ from 445 ms to 363 ms.
+
+`maak bench` is where those numbers come from, and it is a measurement of the
+library under Guile.  Timing the Wasm build itself is not worth a tool: Hoot's
+own virtual machine is an interpreter, a lint that takes 50 ms in a browser
+takes seconds there, and a benchmark of a page-sized buffer would run for half
+an hour — which is a benchmark nobody would run.
 
 * Checking that it still works
 

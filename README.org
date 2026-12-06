@@ -793,10 +793,13 @@ module miscompiled by an optimizer compiles, loads, and dies later.
 
 It is live at [[https://jointhefreeworld.org/sift/]]: an editor on a page, with
 the dialect, the style and the severity as controls, the findings in a panel that
-links back to the source, an outline, a completion popup, inlay hints that name a
-call's arguments, and a rules browser built from the same catalogue the command
-line prints -- each rule with the dialects it applies to, the code that carries
-the finding, and the fix it suggests.  Every snippet on the page is syntax
+links back to the source, ~Format~ and ~Fix~, a ~Check~ button that says whether
+the buffer would be reformatted without touching it, an outline, a completion
+popup, inlay hints that name a call's arguments, and a rules browser built from
+the same catalogue the command line prints -- each rule with the dialects it
+applies to, the code that carries the finding, and the fix it suggests.  One
+request answers both questions the way ~sift ci~ does, from one read of the
+buffer, which is what the page asks for when a button is pressed.  Every snippet on the page is syntax
 highlighted in the dialect it is written in, by a tokenizer that knows the four
 apart: `#\a` is a character where `?a` is one, `#:key` is a keyword where `:key`
 is, `#;` comments out the datum after it rather than the rest of the line, and
@@ -893,6 +896,14 @@ perceptible.  There is no JIT, a record is allocated per node, and the reader
 allocates four records per character: that is the price of a Scheme on a Wasm
 GC, not something the facade can tune away.  Where it matters, the request takes
 a ~checkers~ list, which is how a page asks for less work.
+
+Two things came off the bill.  A rule that asked which Common Lisp package a
+definition was in walked the file once per definition, so ~sift lint~ over this
+repository's own tree went from 1198 ms to 938 ms (a fifth of it) when the
+selections were read once — ~maak bench~ measures both numbers.  And ~Format~
+asks one request that reads the buffer once and answers both questions, where it
+used to format and then lint the same buffer, reading it twice and sending it
+across the boundary twice.
 
 *** What the experiment says
 :PROPERTIES:
