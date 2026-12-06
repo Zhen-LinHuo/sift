@@ -22,7 +22,7 @@ What exists and is tested:
   Emacs Lisp and a `cond` clause in Scheme, `#{…}#` is a symbol only Guile
   reads, a `#lang` line is the header of a Racket module and an ambiguous file
   is never guessed at.
-- **98 rules**, each a record with a name, a stable code (`SIFT012`), a
+- **111 rules**, each a record with a name, a stable code (`SIFT012`), a
   sentence, its dialects, a severity and an example. `sift explain` reads the
   reasoning out of the program; `doc/rules.org` is generated from the records.
 - **A linter whose fixes refuse to guess.** A fix replaces one range, and a

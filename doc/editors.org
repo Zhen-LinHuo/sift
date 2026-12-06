@@ -559,7 +559,7 @@ $ sift doctor
 sift 1.43.0
   guile       3.0.11
   library     /home/joe/Hacking/sift/src
-  rules       95
+  rules       111
   dialects    scheme, racket, elisp, cl
 
 Configuration

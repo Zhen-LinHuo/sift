@@ -19,7 +19,7 @@
 /for Scheme, Racket, Emacs Lisp and Common Lisp/
 
 [[https://github.com/jjba23/sift/actions/workflows/ci.yml][https://github.com/jjba23/sift/actions/workflows/ci.yml/badge.svg]] [[./badges/license-mit.svg]]  [[./badges/guile-3.0+.svg]] [[./badges/guix-channel.svg]] [[./badges/nix-flake.svg]]
-[[./badges/lsp-server.svg]] [[./badges/rules-98.svg]]
+[[./badges/lsp-server.svg]] [[./badges/rules-111.svg]]
 
 - 📖 *API reference:* [[https://jointhefreeworld.org/api-docs/sift/index.html][Sift API reference]]
 
@@ -82,8 +82,10 @@ small enough to read in the picture.
   brackets and whose build files are gexps, want a formatter that agrees with
   the tree next door instead of re-deciding it.
 - *Emacs package authors* who need the docstring, ~lexical-binding~,
-  ~interactive~ and ~provide~ rules in Flymake *and* in CI, from one program
-  rather than three.
+  ~interactive~ and ~provide~ rules, and the package descriptor checks
+  [[https://github.com/purcell/package-lint][package-lint]] makes -- the headers, the summary, the dependencies, the
+  reserved key sequences -- in Flymake *and* in CI, from one program rather
+  than three.
 - *Common Lisp projects* in which package prefixes, ~LOOP~ keyword style and
   dangling parentheses are convention, and are preserved rather than
   normalised away.
@@ -120,7 +122,7 @@ can be silenced without editing the code it objects to.
   by design: ~format~ prints, ~--write~ writes, ~lint~ reports, ~lint --fix~
   fixes, and ~ci~ asks the formatting question and the lint question in one
   pass without touching the tree.
-- *Ninety-five rules, each with its rationale.*  Every rule has a name, a
+- *A hundred and eleven rules, each with its rationale.*  Every rule has a name, a
   stable code (~SIFT012~), a sentence, the dialects it applies to, an example
   and its own test file.  ~sift explain RULE~ reads the reasoning out of the
   program, and [[file:doc/rules.org][doc/rules.org]] is generated from the rule records, so the
@@ -274,7 +276,7 @@ $ sift doctor
 sift 1.43.0
   guile       3.0.11
   library     /home/joe/Hacking/sift/src
-  rules       98
+  rules       111
   dialects    scheme, racket, elisp, cl
 
 Compilers
@@ -718,7 +720,7 @@ every dialect's read syntax, and the four things it will not do.
 A rule is a record: a name, a code, a description, the dialects it applies to,
 a severity, a procedure and an example.  The driver runs those the dialect
 selects, adds the reader's own findings, applies the suppression comments, and
-emits the result in source order.  The catalogue holds 98 of them, listed one by
+emits the result in source order.  The catalogue holds 111 of them, listed one by
 one in [[file:doc/rules.org][doc/rules.org]].  [[file:doc/linting.org][doc/linting.org]] covers the rest: what a fix may
 touch, why a fix is discarded rather than guessed at, and how a rule is silenced
 for a line or for a form.
@@ -783,7 +785,7 @@ parse.
 
 [[file:web/README.org][web/]] is the two jobs that are a function of a string — formatting and
 linting — compiled to WebAssembly with [[https://spritely.institute/hoot/][Guile Hoot]], with an editor page
-around it.  The same reader, the same formatter and all 98 rules run in the tab,
+around it.  The same reader, the same formatter and all 111 rules run in the tab,
 and no input leaves it, because there is nowhere for it to go.  `maak web` asks
 whether it compiles and `maak web-check` whether it runs — the second runs the
 module in Hoot's own virtual machine and asks every operation — because a
@@ -874,7 +876,7 @@ root.
 :CUSTOM_ID: web-cost
 :END:
 
-The module is 3.4 MB, which is a formatter, a linter and 98 rules on a
+The module is 3.4 MB, which is a formatter, a linter and 111 rules on a
 Wasm GC — a large page by the standards of a web page and a small one by the
 standards of an editor.  Speed is the part of the experiment with numbers
 attached:
@@ -898,7 +900,7 @@ a ~checkers~ list, which is how a page asks for less work.
 :END:
 
 Two questions were being asked.  Whether a Scheme program of real size — not a
-toy, but a formatter with a reader of its own and 98 rules — can be compiled
+toy, but a formatter with a reader of its own and 111 rules — can be compiled
 into something a tab runs: it can, with the caveats above, and the porting work
 amounted to one compatibility directory rather than a rewrite.  Whether the seam
 survives contact: it does, and the test that establishes it runs under Guile in

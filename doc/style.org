@@ -876,11 +876,57 @@ manual, which is what a parameter is.
 | SIFT074 | require-cl                        | warning  | a `require` of the deprecated `cl` instead of `cl-lib`  |
 | SIFT075 | save-excursion-set-buffer         | warning  | `set-buffer` inside `save-excursion`                     |
 | SIFT076 | interactive-without-arguments     | warning  | a command with parameters whose spec supplies none       |
+| SIFT099 | commentary-missing                | error    | no `;;; Commentary:` section, or one that says nothing   |
+| SIFT100 | package-summary                   | warning  | the summary is missing, empty, long, lower case, full-stopped or redundant |
+| SIFT101 | package-url                       | error    | no `URL:`/`Homepage:` header, or not one http or https URL |
+| SIFT102 | package-version                   | warning  | no `Version:` header, or one that is not a version number |
+| SIFT103 | package-keywords                  | warning  | no `Keywords:` header, or none `finder-known-keywords` knows |
+| SIFT104 | package-requires                  | error    | a `Package-Requires:` header that is not a list of dependencies |
+| SIFT105 | provide-mismatch                  | error    | `provide` names something other than the file's name     |
+| SIFT106 | package-name-emacs                | warning  | the package's name says Emacs                            |
+| SIFT107 | lexical-binding-first-line        | error    | `lexical-binding` is declared below the first line       |
+| SIFT108 | reserved-keybindings              | error    | a binding on a key sequence the manual reserves          |
+| SIFT109 | eval-after-load                   | warning  | `eval-after-load` in a package, where a hook belongs     |
+| SIFT110 | literal-emacs-path                | warning  | `.emacs.d` written into the code as a literal path       |
+| SIFT111 | autoload-private                  | warning  | an autoload cookie above a `--` private definition       |
 
 These are the Emacs Lisp Reference Manual's own requirements, stated one at a
 time so that a project can adopt them one at a time.  *SIFT020* is the one
 with consequences beyond style: a file without the header is loaded with
 dynamic binding, which changes what a closure captures.
+
+The last thirteen are the questions [[https://github.com/purcell/package-lint][package-lint]] asks of a package before
+it is published, asked of the same file by the same reader:
+
+- *The descriptor is a contract.*  package.el reads a package's name, summary,
+  dependencies and section headings out of the comment block that opens the
+  file, and every archive that lists the package reads them the same way.  A
+  header that cannot be read is not a missing nicety: `Package-Requires` is how
+  the dependencies are installed (SIFT104), the summary is what a package menu
+  shows and what sixty columns have to hold (SIFT100), `Version` is what an
+  upgrade compares (SIFT102), and a `provide` whose name is not the package's
+  is a `(require 'foo)` that fails after a successful installation (SIFT105).
+  A file with no `;;; Commentary:` is a package with no description anywhere a
+  reader would look (SIFT099).
+- *Two declarations are read by Emacs and not by sift.*  `lexical-binding` is
+  read from the first line, and from a later line only after the file has been
+  read (SIFT107); an autoload cookie is read by `loaddefs.el` and turns a
+  definition into part of the public surface, whatever the `--` in its name
+  says (SIFT111).
+- *The key space is shared.*  `C-c` and a letter belongs to the user, `C-h`
+  and `C-g` are how a user asks and stops, `ESC` is Emacs's and F5 to F9 are
+  spoken for (SIFT108).  A package that takes one takes it from someone who
+  was promised it.
+- *A package is loaded into a session it does not own.*  `eval-after-load` is
+  the shape of a user's init file (SIFT109), and `.emacs.d` written into the
+  code decides where the reader's configuration lives, which is wrong on a
+  machine that moved it and on the Emacs that reads `XDG_CONFIG_HOME`
+  (SIFT110).
+
+Where package-lint asks Emacs -- which packages an archive carries, which
+version introduced a function, whether a dependency is installable from a
+configured archive -- sift says nothing, because the answer is not in the
+file.  Everything the text can decide, sift decides.
 
 ** Common Lisp rules
 
