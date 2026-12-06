@@ -170,6 +170,20 @@
                           (cons "source" "(define (area w h) 0)\n(area 2 3)\n"))
              (lambda (result) (= 2 (count-of (json-ref result "hints")))))
 
+  ;; The package rules read the comment block at the top of an Emacs Lisp
+  ;; file, and a tab lints elisp buffers too: they are the rules a header
+  ;; parsed by a regular expression would have lost, since `(ice-9 regex)' is
+  ;; not in the browser build, and `tests/web.scm' runs under Guile where it
+  ;; would not have noticed.
+  (answered? "lint-elisp"
+             (json-object (cons "op" "lint")
+                          (cons "dialect" "elisp")
+                          (cons "source"
+                                ";;; foo.el --- Formats\n\n(provide 'foo)\n"))
+             (lambda (result)
+               (and (= 5 (count-of (json-ref result "warnings")))
+                 (= 2 (json-ref (json-ref result "counts") "error")))))
+
   ;; a request that cannot be answered is an answer too: the page shows the
   ;; sentence rather than dying of a stack trace
   (let ((answer (ask "refusal" (json-object (cons "op" "no-such-op")))))
@@ -177,7 +191,7 @@
       (fail! "refusal" "an unknown op was not reported as an error")))
 
   (if (null? failures)
-    "ok 16"
+    "ok 17"
     (string-append "failed " (car (reverse failures))
                    (if (null? (cdr failures))
                      ""

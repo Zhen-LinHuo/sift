@@ -169,4 +169,13 @@ fault and everybody's."
                #:got claims
                #:name (format #f "~a's count is the catalogue's" page))))
          '("README.org" "doc/linting.org" "doc/rules.org"
-           "web/README.org" "VISION.md"))))))
+           "web/README.org" "VISION.md"))))
+
+    (test "the badge a reader clicks is named for the number of rules"
+      ;; The count is in a file name here, which no page-wide search finds: a
+      ;; rule added without rendering a new badge leaves a link to a badge that
+      ;; says the old number.
+      (assert-contains
+        #:expect (slurp (string-append (test-root) "/README.org"))
+        #:got (format #f "badges/rules-~a.svg" (length (all-checkers)))
+        #:name "the rule badge the README links is the catalogue's count"))))
