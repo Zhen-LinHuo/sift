@@ -979,11 +979,27 @@ over general advice, and the narrowest rule here wins over the broadest.
     (".pre-commit-hooks.yaml" . "rev: v([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("README.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("README.org" . "jjba23/sift@v([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ;; The samples a reader copies pin the tag they were written against: the
+    ;; action's `uses', the reusable workflow's `uses' and the pre-commit
+    ;; `rev'.  They are matched by their own wording rather than by a bare
+    ;; `vX.Y.Z', because a page that names a version of something else is not a
+    ;; quotation of this one.
+    ("README.org" . "jjba23/sift/\\.github/workflows/sift\\.yml@v([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ("README.org" . "rev: v([0-9]+\\.[0-9]+\\.[0-9]+)")
     ;; The distribution recipes in the README are commands, and a command that
     ;; names the release it builds is a command that goes stale: both of them
     ;; open with `version=X.Y.Z'.
     ("README.org" . "version=([0-9]+\\.[0-9]+\\.[0-9]+)")
     ("doc/editors.org" . "sift ([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ("doc/editors.org" . "jjba23/sift@v([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ("doc/editors.org" . "jjba23/sift/\\.github/workflows/sift\\.yml@v([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ("doc/editors.org" . "rev: v([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ;; The extension the packaging command writes is named for the release.
+    ("doc/editors.org" . "sift-([0-9]+\\.[0-9]+\\.[0-9]+)\\.vsix")
+    (".github/workflows/sift.yml" . "sift\\.yml@v([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ;; The two editor packages state the version their own loader reads.
+    ("emacs/sift.el" . "Version: ([0-9]+\\.[0-9]+\\.[0-9]+)")
+    ("editors/vscode/package.json" . "\"version\": \"([0-9]+\\.[0-9]+\\.[0-9]+)\"")
     ;; The distribution recipes name the release they package.  The checksum
     ;; each of them carries cannot be written before the archive exists, so it
     ;; is the `checksums' task that writes it, from the published tag.

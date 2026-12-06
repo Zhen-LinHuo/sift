@@ -982,7 +982,7 @@ name: sift
 on: [push, pull_request]
 jobs:
   sift:
-    uses: jjba23/sift/.github/workflows/sift.yml@v1.42.4
+    uses: jjba23/sift/.github/workflows/sift.yml@v1.43.0
 #+end_src
 
 It annotates the diff with what it found and uploads the SARIF document to code
@@ -1044,7 +1044,7 @@ it needs:
 #+begin_src yaml
 repos:
   - repo: https://github.com/jjba23/sift
-    rev: v1.42.4
+    rev: v1.43.0
     hooks: [{id: sift-format}, {id: sift-lint}]
 #+end_src
 

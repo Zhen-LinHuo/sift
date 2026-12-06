@@ -364,8 +364,8 @@ no dependencies and no build step, so packaging it takes one command:
 
 #+begin_src shell
 cd editors/vscode
-npx @vscode/vsce package     # writes sift-1.42.4.vsix
-code --install-extension sift-1.42.4.vsix
+npx @vscode/vsce package     # writes sift-1.43.0.vsix
+code --install-extension sift-1.43.0.vsix
 #+end_src
 
 The settings:
@@ -412,7 +412,7 @@ Under the [[https://pre-commit.com][pre-commit]] framework, the repository's
 #+begin_src yaml
 repos:
   - repo: https://github.com/jjba23/sift
-    rev: v1.42.4
+    rev: v1.43.0
     hooks: [{id: sift-format}, {id: sift-lint}]
 #+end_src
 
@@ -439,7 +439,7 @@ name: sift
 on: [push, pull_request]
 jobs:
   sift:
-    uses: jjba23/sift/.github/workflows/sift.yml@v1.42.4
+    uses: jjba23/sift/.github/workflows/sift.yml@v1.43.0
 #+end_src
 
 The workflow takes inputs, all of them optional:
@@ -473,7 +473,7 @@ composite action that a job can use beside its other steps:
 
 #+begin_src yaml
 - uses: actions/checkout@v4
-- uses: jjba23/sift@v1.42.4
+- uses: jjba23/sift@v1.43.0
   with:
     paths: src/ tests/
     severity: warning
