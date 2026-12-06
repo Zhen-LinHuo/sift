@@ -1302,7 +1302,7 @@ says what that checkout does instead of describing one it does not have."
      (release-indent notes) package-name version
      (if changelog-file
          "the notes are the changelog's, and the tag is on the commit that wrote them."
-         "no tracked file carries the version, so the tag is the version and this release is its record.")))
+         "the notes are also in the Debian changelog and the recipe's %changelog, which the release commit wrote.")))
 
 ;; ---- The gate, the commit, the tag, the push, the release -----------------
 
