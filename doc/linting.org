@@ -48,6 +48,29 @@ docstring-arguments             SIFT034   elisp             info       An Emacs 
 ...
 #+end_src
 
+** Findings that are not rules
+:PROPERTIES:
+:CUSTOM_ID: pseudo-rules
+:END:
+
+Most findings name a rule, and a rule has a code and a page in
+[[file:rules.org][rules.org]].  Three names have no code, because a report can
+say something no rule of the linter said:
+
+- ~reader~: the file could not be read as Lisp.
+- ~format~: the file is not formatted the way ~sift format~ would format it.
+- ~compiler~: the dialect's own compiler reported a problem with the file.
+
+~compiler~ is the one a run has to ask for, with ~--compiler~, and it answers
+to the names a rule answers to: ~--exclude-checker compiler~ and a
+~;; sift:disable-next-line compiler~ comment silence it, ~--checker~ selects it
+by the same name, and ~sift explain compiler~ prints what it means.  A SARIF
+document gives each of the three a rule of its own, because a result whose rule
+is described nowhere is a result a code scanning service may discard.
+
+What the compiler is asked — and when it has nothing to say — is in
+[[file:cli.org::#compiler][the command-line reference]].
+
 ** Fixes
 :PROPERTIES:
 :CUSTOM_ID: fixes

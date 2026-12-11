@@ -80,7 +80,7 @@ counterpart, over which the command line takes precedence.
 | ~--indent N~               | format                          | Indentation width (default 2)                                         |
 | ~--indent-char~            | format                          | space or tab, for leading indentation (default ~space~)               |
 | ~--comment-align~          | format                          | Line up contiguous inline comments                                    |
-| ~--compiler~               | lint, ci                        | Add the dialect's own compiler's findings to the report               |
+| ~--compiler~              | lint, ci                        | Ask the dialect's own compiler too, and report what it says            |
 | ~--file-filter~, ~-p~      | format, lint, check, ci         | Only read files matching these globs when walking a directory         |
 | ~--no-color~               | all                             | No ANSI colour (also honours ~NO_COLOR~ and a non-tty stdout)         |
 | ~--quiet~, ~-q~            | lint, ci                        | Drop the summary line                                                 |
@@ -120,6 +120,11 @@ no code and no rule page, and ~sift explain compiler~ prints its description
 where a rule's page would be.  A prose report names it ~compiler~, an editor
 sees the compiler's own name as the diagnostic's source.
 
+~--checker~ selects findings by name, which is the same rule from the other
+side: ~--checker compiler --compiler~ asks the compiler and nothing else, and a
+list of rules that does not name ~compiler~ asks the compiler and then drops
+what it said.  A run that wants both names both.
+
 It is off by default, because the rules answer without running another
 program, and a compiler that is not installed is a deployment fact rather than
 a finding.
@@ -127,8 +132,16 @@ a finding.
 Two things are worth knowing before it runs in a pipeline.  A compiler expands
 macros, so compiling a file *runs* the code those macros contain: with
 ~sift ci --compiler~ in a fork's pull request, that is the fork's code running
-on your runner.  And a compiler that is not installed, or that stops before it
-reads the file, contributes nothing; the rules' answer is still the report.
+on your runner.
+
+The other is silence, which has three sources.  A compiler that is not
+installed contributes nothing, because a missing compiler is a deployment fact
+rather than a finding.  So does one that stops before it reads the file: a
+library that is not there, a package that does not exist, and a file whose
+imports are found by walking up a tree of directories, since the compiler is
+handed the file's own directory as its load path and nothing above it.  The
+rules' answer is the report in each case: ~--compiler~ adds a second opinion,
+it does not replace the first.
 
 ** Watching
 :PROPERTIES:
