@@ -638,6 +638,14 @@ failing assertion can show what was found instead."
 (define (start-of diagnostic)
   (json-ref (json-ref diagnostic "range") "start"))
 
+(define (proc-named-in path)
+  "Return the name @var{path} defines, as a scan of the project would find it.
+
+The files the index tests write are `file-N.scm` and each of them defines
+`proc-N`, so the name a request asks for is the one its file is named after."
+  (string-append "proc-"
+                 (substring (basename path ".scm") (string-length "file-"))))
+
 (define (spec)
   (suite "language server"
     #:concurrent? #f
@@ -2255,8 +2263,15 @@ failing assertion can show what was found instead."
               (spit (string-append directory (format #f "/file-~a.scm" n))
                     (format #f "(define (proc-~a x)\n  x)\n" n))
               (loop (+ n 1))))
-          (let* ((paths (take (files-under directory) 20))
-                 (entries (filter identity (map index-file paths)))
+          (let* ((paths (sort (files-under directory) string<?))
+                 ;; The window the scan has been through is chosen by name
+                 ;; rather than taken in the order the file system lists the
+                 ;; files: `readdir' answers in an order of its own, and a
+                 ;; premise that depends on it is a test that passes on one
+                 ;; machine and fails on the next.
+                 (scanned (take paths 20))
+                 (unscanned (car (take-right paths 1)))
+                 (entries (filter identity (map index-file scanned)))
                  (workspace (new-workspace))
                  (here (path->uri (string-append directory "/file-0.scm")))
                  (text "(proc-100 1)\n"))
@@ -2268,7 +2283,9 @@ failing assertion can show what was found instead."
                                          #:deadline (make-deadline 100)))
                    (elapsed (milliseconds-since start))
                    (missing (lsp-definition workspace (make-hash-table) here
-                                            "(proc-1 1)\n" 'scheme 3
+                                            (format #f "(~a 1)\n"
+                                                    (proc-named-in unscanned))
+                                            'scheme 3
                                             #:deadline (make-deadline 100))))
               ;; The scan of 400 files has read 20 of them: the jump must answer
               ;; about those twenty and say nothing about the rest, not wait.
