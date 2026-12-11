@@ -776,7 +776,7 @@ has exactly one of, which is a question `assert-contains' cannot ask."
                  (assert-status #:expect 1 #:got result)
                  (assert-contains #:expect (cadr result) #:got "unbound variable")
                  (assert-contains #:expect (cadr result)
-                                  #:got "wrong number of arguments")))))))
+                   #:got "wrong number of arguments")))))))
 
      (test "without --compiler the rules alone say nothing about unbound names"
        (if (not (compiler-available? 'scheme))
@@ -821,9 +821,9 @@ has exactly one of, which is a question `assert-contains' cannot ask."
                                              "--format" "json" source))))
                  (assert-status #:expect 1 #:got result)
                  (assert-contains #:expect (cadr result)
-                                  #:got "\"checker\":\"compiler\"")
+                   #:got "\"checker\":\"compiler\"")
                  (assert-contains #:expect (cadr result)
-                                  #:got "wrong number of arguments")))))))
+                   #:got "wrong number of arguments")))))))
 
      (test "--compiler reaches the sarif document"
        (if (not (compiler-available? 'scheme))
@@ -837,11 +837,11 @@ has exactly one of, which is a question `assert-contains' cannot ask."
                                              "--format" "sarif" source))))
                  (assert-status #:expect 1 #:got result)
                  (assert-contains #:expect (cadr result)
-                                  #:got "\"ruleId\":\"compiler\"")
+                   #:got "\"ruleId\":\"compiler\"")
                  ;; a pseudo rule has no rule page, so the document points at
                  ;; the tool's home rather than at an anchor nobody wrote
                  (assert-contains #:expect (cadr result)
-                                  #:got "https://github.com/jjba23/sift")))))))
+                   #:got "https://github.com/jjba23/sift")))))))
 
      (test "the severity threshold filters a compiler finding"
        (if (not (compiler-available? 'scheme))
@@ -880,8 +880,8 @@ has exactly one of, which is a question `assert-contains' cannot ask."
            (lambda (directory)
              (let ((source (string-append directory "/silenced.scm")))
                (spit source (string-append
-                              ";; sift:disable-next-line compiler\n"
-                              "(define (f x) (g x))\n"))
+                             ";; sift:disable-next-line compiler\n"
+                             "(define (f x) (g x))\n"))
                (let ((result (run-sift (list "lint" "--compiler"
                                              "--severity" "warning" source))))
                  (assert-status #:expect 0 #:got result)
@@ -947,7 +947,7 @@ has exactly one of, which is a question `assert-contains' cannot ask."
                  ;; fix, because no fix can rewrite an unbound name.
                  (assert-status #:expect 1 #:got result)
                  (assert-contains #:expect (cadr result)
-                                  #:got "missing-fn"))))))))
+                   #:got "missing-fn"))))))))
 
    ;; The configuration a project can actually write in its own file.  These
    ;; are the two settings the README documents in YAML, and a YAML reader can

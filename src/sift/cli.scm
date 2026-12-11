@@ -934,8 +934,8 @@ makes `ci --format=sarif' one document that holds both answers.
 @var{compiler?} adds the dialect's compiler to the lint question, so that a
 document names the same findings the human report would."
   (let* ((warnings (append (or (and lint? (lint-findings config pairs
-                                                        #:compiler? compiler?))
-                               '())
+                                                         #:compiler? compiler?))
+                             '())
                            (or (and formatting? (formatting-findings config pairs))
                              '())))
          (sorted (sort warnings lint-warning<?)))
@@ -1037,8 +1037,8 @@ compile per file."
                                 #:severity (or severity (config-ref config 'severity))
                                 #:extra-warnings (if compiler?
                                                    (compiler-warnings
-                                                     source #:path path
-                                                     #:dialect dialect)
+                                                    source #:path path
+                                                    #:dialect dialect)
                                                    '())
                                 #:options (lint-options config))))
     (values warnings dialect 0)))
@@ -1109,14 +1109,14 @@ where every other finding in the same run says `&lt;stdin&gt;'."
                                     (compiler-diagnostic-column diagnostic)))
          (offset (bytevector-length (string->utf8 (substring source 0 index)))))
     (make-lint-warning
-      'compiler
-      (compiler-diagnostic-severity diagnostic)
-      (format #f "~a: ~a"
-              (compiler-diagnostic-tool diagnostic)
-              (compiler-diagnostic-message diagnostic))
-      (make-source-location* path line column offset index)
-      #f
-      #f)))
+     'compiler
+     (compiler-diagnostic-severity diagnostic)
+     (format #f "~a: ~a"
+             (compiler-diagnostic-tool diagnostic)
+             (compiler-diagnostic-message diagnostic))
+     (make-source-location* path line column offset index)
+     #f
+     #f)))
 
 (define* (compiler-warnings source #:key (path #f) (dialect 'scheme))
   "Return the findings @var{dialect}'s compiler makes about @var{source}.
@@ -1125,7 +1125,7 @@ An empty list is an answer -- the compiler ran and found nothing.  A compiler
 that stopped before it could read the file is left to the reader's own errors,
 which are already reported, so its diagnostics are not added twice."
   (let ((status+diagnostics (compile-text/status source #:dialect dialect
-                                                #:file path)))
+                                                 #:file path)))
     (if (eq? (car status+diagnostics) 'ok)
       (map (lambda (diagnostic)
              (compiler-diagnostic->warning diagnostic source path))
@@ -1268,8 +1268,8 @@ at where it goes -- which is the one thing sift does not do."
         (write-string-to path fixed)
         (emit-verbose config "applied fixes to ~a" path))
       (call-with-values (lambda ()
-                         (lint-text config fixed #:path path
-                                    #:compiler? compiler?))
+                          (lint-text config fixed #:path path
+                                     #:compiler? compiler?))
         (lambda (remaining dialect status)
           (report-warnings config remaining #:files 1)
           ;; A run that fixed everything it found is a clean run: what is left
