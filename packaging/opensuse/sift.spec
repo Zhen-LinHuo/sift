@@ -20,7 +20,7 @@
 %global debug_package %{nil}
 
 Name:           sift
-Version:        1.45.1
+Version:        1.46.0
 Release:        0
 Summary:        Formatter and linter for Scheme, Racket, Emacs Lisp and Common Lisp
 License:        MIT
@@ -104,6 +104,8 @@ sed -i "s|\"\$here/../src\"|\"$SITE_PATH\"|" %{buildroot}%{_bindir}/sift
 %{_libdir}/guile/3.0/site-ccache/sift
 
 %changelog
+* Fri Dec 11 2026 Josep Bigorra <jjbigorra@gmail.com> - 1.46.0
+- A new flag, `--compiler`, adds the dialect's own compiler's opinion to `sift lint` and `sift ci`: a name nothing binds, a call with the wrong number of arguments, the two questions no rule can answer from one form at a time. Its findings take the name `compiler`, so `--severity`, `--exclude-checker compiler`, a `;; sift:disable-next-line compiler` comment and the JSON and SARIF documents treat them like any other finding. The flag is off by default, because the rules answer without running another program, and the compiler runs once per file. Thanks to Zhen-LinHuo (@Zhen-LinHuo), whose patch this is.
 * Mon Dec 07 2026 Josep Bigorra <jjbigorra@gmail.com> - 1.45.1
 - Pin Guix master and the channel that carries jointhefreeworld 2.0.14, relock the flake inputs, and name v1.45.0 in the formula and the Void template.
 * Sun Dec 06 2026 Josep Bigorra <jjbigorra@gmail.com> - 1.45.0
